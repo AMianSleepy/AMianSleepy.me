@@ -18,9 +18,7 @@ pnpm-debug.log*
 *.min.js
 *.min.css
 
-# Compiled assets (optional for static hosting; remove if you want to track outputs)
-/assets/js/*.js
-/assets/css/*.css
+# Compiled assets are tracked directly for GitHub Pages static hosting
 
 # .NET build artifacts
 **/bin/

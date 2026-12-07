@@ -102,7 +102,7 @@ async function tryPostContact(payload) {
 function buildMailto(payload) {
   const subject = encodeURIComponent(`来自个人主页的联系：${payload.name}`);
   const body = encodeURIComponent(`称呼：${payload.name}\n邮箱：${payload.email}\n\n${payload.message}`);
-  return `mailto:hello@amiansleepy.me?subject=${subject}&body=${body}`;
+  return `mailto:ShiYi@amiansleepy.me?subject=${subject}&body=${body}`;
 }
 
 export function initContactForm() {

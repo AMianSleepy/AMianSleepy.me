@@ -12,3 +12,4 @@ tags: [随笔]
 
 ```js
 console.log("hello blog");
+```

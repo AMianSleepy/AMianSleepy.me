@@ -8,3 +8,13 @@ baseurl: ""
 
 # 文章链接形式（可随时改）
 permalink: /blog/:year/:month/:day/:title/
+
+# 排除无需由 Jekyll 处理的后端与工程配置文件
+exclude:
+  - backend
+  - AMianSleepy.github.io.sln
+  - package.json
+  - tsconfig.json
+  - node_modules
+  - assets/ts
+  - README.md
