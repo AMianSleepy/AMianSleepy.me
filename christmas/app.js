@@ -174,9 +174,11 @@ function loadParamsFromUrl() {
     theme: THEMES[theme] ? theme : 'gold'
   };
 
-  if (btnCustomize) {
-    btnCustomize.hidden = hideCustomize;
-  }
+  setCustomizeButtonHidden(hideCustomize);
+}
+
+function setCustomizeButtonHidden(hidden) {
+  if (btnCustomize) btnCustomize.hidden = hidden;
 }
 
 function renderCardContent() {
@@ -1757,10 +1759,12 @@ function readFormIntoCard() {
   };
   renderCardContent();
   applyTheme(currentCard.theme, true);
+  return data;
 }
 
 btnPreviewApply.addEventListener('click', () => {
-  readFormIntoCard();
+  const data = readFormIntoCard();
+  setCustomizeButtonHidden(data.hideCustomize);
   const previewParams = new URLSearchParams();
   if (currentCard.to) previewParams.set('to', currentCard.to);
   if (currentCard.from !== DEFAULT_CARD.from) previewParams.set('from', currentCard.from);
