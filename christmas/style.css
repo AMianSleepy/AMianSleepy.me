@@ -140,12 +140,51 @@ body {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), var(--accent-soft));
 }
 
+.theme-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 .theme-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 10px var(--accent-glow);
+}
+
+.theme-dot-mini {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7ce8ff, #f6a4ca);
+  opacity: 0.55;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.theme-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  opacity: 0.45;
+  margin-left: -2px;
+  transition: opacity 0.2s ease;
+}
+
+#btn-theme:hover .theme-hint {
+  opacity: 0.85;
+}
+
+#btn-theme:hover .theme-dot-mini {
+  opacity: 0.95;
+  transform: scale(1.15);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .theme-hint {
+    display: none;
+  }
 }
 
 .btn-icon {
@@ -262,7 +301,7 @@ body[data-theme="nebula"] .intro-cta {
 /* Pure Borderless Artistic Typography Floating in Left Open Area */
 .art-dock {
   position: fixed;
-  left: clamp(30px, 5.5vw, 76px);
+  left: clamp(46px, 8.5vw, 130px);
   top: 48%;
   transform: translateY(-50%);
   z-index: 12;
@@ -731,10 +770,19 @@ body[data-theme="nebula"] .intro-cta {
     width: 190px;
   }
 
+  .top-bar {
+    padding-top: max(10px, env(safe-area-inset-top));
+  }
+
   .pill-btn {
-    height: 34px;
+    height: 32px;
     padding: 0 10px;
     font-size: 12px;
+  }
+
+  .theme-hint,
+  .theme-dot-mini {
+    display: none;
   }
 
   .form-row-2 {

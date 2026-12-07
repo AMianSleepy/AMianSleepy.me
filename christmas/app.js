@@ -181,16 +181,17 @@ function applyResponsiveCamera(resetPosition = false) {
   // Keep orbit target strictly on the tree's central axis (x = 0) so rotation never wobbles!
   if (aspect < 0.78) {
     camera.clearViewOffset();
-    controls.target.set(0, -0.35, 0);
+    // Leave generous top clearance below the toolbar on mobile & WeChat webviews
+    controls.target.set(0, 0.08, 0);
     if (resetPosition) {
-      camera.position.set(0, 1.35, 11.4);
+      camera.position.set(0, 1.55, 12.2);
     }
   } else if (w >= 960) {
-    // Shift rendered projection right via viewOffset while orbiting purely around x = 0
-    camera.setViewOffset(w, h, -w * 0.12, 0, w, h);
-    controls.target.set(0, 0.18, 0);
+    // Shift rendered projection gently right so tree & left typography stay balanced without wide void
+    camera.setViewOffset(w, h, -w * 0.082, 0, w, h);
+    controls.target.set(0, 0.28, 0);
     if (resetPosition) {
-      camera.position.set(0, 1.38, 8.9);
+      camera.position.set(0, 1.38, 9.2);
     }
   } else {
     camera.clearViewOffset();
@@ -921,6 +922,72 @@ function buildSkyStars() {
   return new THREE.Points(geo, mat);
 }
 
+// Soft floating bokeh fairy-lights bridging left typography and the tree
+function buildAmbientBokeh() {
+  const count = isMobileViewport() ? 38 : 72;
+  const positions = new Float32Array(count * 3);
+  const phases = new Float32Array(count);
+  const sizes = new Float32Array(count);
+
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (Math.random() - 0.62) * 11.5;
+    positions[i * 3 + 1] = -2.2 + Math.random() * 5.6;
+    positions[i * 3 + 2] = -2.5 - Math.random() * 6.5;
+    phases[i] = Math.random() * Math.PI * 2;
+    sizes[i] = 2.6 + Math.random() * 4.4;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: sharedUniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      attribute float aPhase;
+      attribute float aSize;
+      uniform float uTime;
+      uniform float uGather;
+      uniform float uPixelRatio;
+      varying float vFade;
+
+      void main() {
+        vec3 pos = position;
+        pos.x += sin(uTime * 0.28 + aPhase) * 0.35;
+        pos.y += cos(uTime * 0.34 + aPhase * 1.3) * 0.28;
+
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        float atten = 28.0 / max(-mvPosition.z, 2.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * atten, 4.0, 56.0);
+        vFade = (0.28 + 0.72 * smoothstep(0.1, 0.9, uGather)) * (0.55 + 0.45 * sin(uTime * 0.9 + aPhase * 2.0));
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uRibbon;
+      uniform vec3 uRing;
+      varying float vFade;
+
+      void main() {
+        vec2 uv = gl_PointCoord - vec2(0.5);
+        float d = length(uv);
+        if (d > 0.5) discard;
+        // Soft bokeh disc with subtle luminous edge
+        float soft = smoothstep(0.5, 0.1, d) * 0.22;
+        float ringRim = exp(-pow((d - 0.34) * 9.0, 2.0)) * 0.14;
+        vec3 col = mix(uRing, uRibbon, 0.55);
+        gl_FragColor = vec4(col, (soft + ringRim) * vFade);
+      }
+    `
+  });
+
+  return new THREE.Points(geo, mat);
+}
+
 // ---------- 6. Tap Firework Burst Pool ----------
 const BURST_PARTICLES = 180;
 const burstGeo = new THREE.BufferGeometry();
@@ -1004,8 +1071,10 @@ const crownStar = buildCrownStar();
 const floorRings = buildFloorRings();
 const snowSystem = buildSnowSystem();
 const skyStars = buildSkyStars();
+const ambientBokeh = buildAmbientBokeh();
 
 scene.add(skyStars);
+scene.add(ambientBokeh);
 scene.add(snowSystem);
 scene.add(floorRings);
 scene.add(treeSystem);
