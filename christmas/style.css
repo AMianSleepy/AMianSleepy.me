@@ -41,6 +41,7 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   background: radial-gradient(circle at 58% 45%, var(--bg-bottom) 0%, var(--bg-top) 78%);
@@ -627,6 +628,48 @@ body {
 .action-btn.primary {
   background: var(--accent);
   color: #111;
+}
+
+/* Subtle Audio Unlock Hint Pill */
+.audio-hint-pill {
+  position: fixed;
+  top: max(54px, calc(env(safe-area-inset-top) + 46px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 16, 32, 0.56);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(248, 250, 252, 0.88);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  animation: hintPulse 2.4s ease-in-out infinite;
+}
+
+.audio-hint-pill[hidden] {
+  display: none;
+}
+
+.audio-hint-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+@keyframes hintPulse {
+  0%, 100% { opacity: 0.72; transform: translateX(-50%) scale(1); }
+  50% { opacity: 1; transform: translateX(-50%) scale(1.02); }
 }
 
 /* Toast */

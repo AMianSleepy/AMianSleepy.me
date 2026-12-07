@@ -55,35 +55,39 @@ export class ChristmasAudio {
   }
 
   ensureContext() {
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+    try {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
 
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.55;
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.55;
 
-      // Subtle warm delay echo for music-box ambience
-      this.delayNode = this.ctx.createDelay(1.0);
-      this.delayNode.delayTime.value = 0.28;
-      const feedback = this.ctx.createGain();
-      feedback.gain.value = 0.28;
-      const wetFilter = this.ctx.createBiquadFilter();
-      wetFilter.type = 'lowpass';
-      wetFilter.frequency.value = 2200;
+        // Subtle warm delay echo for music-box ambience
+        this.delayNode = this.ctx.createDelay(1.0);
+        this.delayNode.delayTime.value = 0.28;
+        const feedback = this.ctx.createGain();
+        feedback.gain.value = 0.28;
+        const wetFilter = this.ctx.createBiquadFilter();
+        wetFilter.type = 'lowpass';
+        wetFilter.frequency.value = 2200;
 
-      this.delayNode.connect(wetFilter);
-      wetFilter.connect(feedback);
-      feedback.connect(this.delayNode);
-      wetFilter.connect(this.masterGain);
+        this.delayNode.connect(wetFilter);
+        wetFilter.connect(feedback);
+        feedback.connect(this.delayNode);
+        wetFilter.connect(this.masterGain);
 
-      this.masterGain.connect(this.ctx.destination);
+        this.masterGain.connect(this.ctx.destination);
+      }
+
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    } catch {
+      return null;
     }
-
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    return this.ctx;
   }
 
   playMusicBoxNote(freq, startTime, durationSec, volume = 0.14) {
@@ -192,11 +196,21 @@ export class ChristmasAudio {
     }
   }
 
-  toggle() {
+  async toggleAsync() {
     if (this.isPlaying || this.isInPrologue) {
       this.stop();
       return false;
     }
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    if (ctx.state !== 'running') return false;
     return this.start();
   }
 

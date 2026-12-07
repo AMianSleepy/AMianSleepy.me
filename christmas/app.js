@@ -83,6 +83,7 @@ const copyStatusEl = document.getElementById('copy-status');
 const btnTestNewTab = document.getElementById('btn-test-new-tab');
 const btnPreviewApply = document.getElementById('btn-preview-apply');
 const toastEl = document.getElementById('toast');
+const audioHintPill = document.getElementById('audio-hint-pill');
 const fallbackEl = document.getElementById('webgl-fallback');
 
 const audio = new ChristmasAudio();
@@ -143,30 +144,66 @@ function updateMusicUi(playing) {
   btnMusic.setAttribute('aria-pressed', String(playing));
   btnMusic.classList.toggle('is-active', playing);
   musicIcon.classList.toggle('muted', !playing);
-  musicLabel.textContent = playing ? '音乐开' : '静音';
+  if (playing) {
+    musicLabel.textContent = '音乐开';
+    if (audioHintPill) audioHintPill.hidden = true;
+  } else if (userMutedAudio) {
+    musicLabel.textContent = '静音';
+    if (audioHintPill) audioHintPill.hidden = true;
+  } else {
+    musicLabel.textContent = '开音效';
+    if (audioHintPill) audioHintPill.hidden = false;
+  }
+}
+
+function getViewportSize() {
+  const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || canvas.clientWidth || 390);
+  const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || canvas.clientHeight || 844);
+  return { w, h };
 }
 
 // ---------- Three.js Scene Setup ----------
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: true,
-    powerPreference: 'high-performance'
-  });
-} catch {
-  fallbackEl.hidden = false;
+function createRendererSafe() {
+  const attempts = [
+    { canvas, antialias: true, alpha: true, powerPreference: 'high-performance' },
+    { canvas, antialias: false, alpha: true }
+  ];
+  for (const opts of attempts) {
+    try {
+      const r = new THREE.WebGLRenderer(opts);
+      if (r && r.getContext()) return r;
+    } catch {
+      // Try next fallback configuration
+    }
+  }
+  return null;
+}
+
+const renderer = createRendererSafe();
+if (!renderer) {
+  if (fallbackEl) fallbackEl.hidden = false;
+  if (topBar) topBar.classList.remove('is-cinematic-hidden');
+  artDock.hidden = false;
+  artDock.classList.add('is-revealed');
+  window.__CHRISTMAS_INIT_OK = true;
   throw new Error('WebGL not supported');
 }
 
-const isMobileViewport = () => window.innerWidth < 768;
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+});
+
+const initialView = getViewportSize();
+let lastViewportW = initialView.w;
+let lastViewportH = initialView.h;
+
+const isMobileViewport = () => getViewportSize().w < 768;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(initialView.w, initialView.h, false);
 
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 120);
+const camera = new THREE.PerspectiveCamera(48, initialView.w / initialView.h, 0.1, 120);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.055;
@@ -202,8 +239,7 @@ function computeCameraStartFromFinal() {
 }
 
 function applyResponsiveCamera(resetPosition = false) {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+  const { w, h } = getViewportSize();
   const aspect = w / h;
   camera.aspect = aspect;
 
@@ -453,7 +489,8 @@ function buildTreeSystem() {
       varying float vPulse;
 
       float easeOutCubic(float t) {
-        return 1.0 - pow(1.0 - clamp(t, 0.0, 1.0), 3.0);
+        float inv = 1.0 - clamp(t, 0.0, 1.0);
+        return 1.0 - inv * inv * inv;
       }
 
       void main() {
@@ -491,7 +528,8 @@ function buildTreeSystem() {
         if (age >= 0.0 && age < 1.8) {
           float dist = distance(finalPos, uPulseOrigin);
           float waveRadius = age * 4.4;
-          float band = exp(-pow((dist - waveRadius) * 1.7, 2.0));
+          float waveDiff = (dist - waveRadius) * 1.7;
+          float band = exp(-(waveDiff * waveDiff));
           pulse = band * (1.0 - age / 1.8);
           finalPos += normalize(finalPos - uPulseOrigin + vec3(0.0001)) * pulse * 0.14;
         }
@@ -620,7 +658,8 @@ function buildRibbonSystem() {
       varying float vGather;
 
       float easeOutCubic(float t) {
-        return 1.0 - pow(1.0 - clamp(t, 0.0, 1.0), 3.0);
+        float inv = 1.0 - clamp(t, 0.0, 1.0);
+        return 1.0 - inv * inv * inv;
       }
 
       void main() {
@@ -1007,7 +1046,8 @@ function buildAmbientBokeh() {
         if (d > 0.5) discard;
         // Soft bokeh disc with subtle luminous edge
         float soft = smoothstep(0.5, 0.1, d) * 0.22;
-        float ringRim = exp(-pow((d - 0.34) * 9.0, 2.0)) * 0.14;
+        float rimDiff = (d - 0.34) * 9.0;
+        float ringRim = exp(-(rimDiff * rimDiff)) * 0.14;
         vec3 col = mix(uRing, uRibbon, 0.55);
         gl_FragColor = vec4(col, (soft + ringRim) * vFade);
       }
@@ -1158,10 +1198,18 @@ canvas.addEventListener('pointerup', (e) => {
 
 // ---------- Ceremonial Entrance (Auto-plays 7.5s Apple-style Choreography on Load) ----------
 function setupAudioUnlockFallback() {
-  const unlock = async () => {
-    window.removeEventListener('pointerdown', unlock);
-    window.removeEventListener('keydown', unlock);
-    if (userMutedAudio || audio.isPlaying || audio.isInPrologue) return;
+  const cleanup = () => {
+    window.removeEventListener('pointerdown', unlockFromGesture);
+    window.removeEventListener('touchstart', unlockFromGesture);
+    window.removeEventListener('keydown', unlockFromGesture);
+    document.removeEventListener('WeixinJSBridgeReady', unlockFromBridge);
+  };
+
+  const tryResumeAndPlay = async () => {
+    if (userMutedAudio || audio.isPlaying || audio.isInPrologue) {
+      cleanup();
+      return;
+    }
 
     const ctx = audio.ensureContext();
     if (!ctx) return;
@@ -1174,6 +1222,7 @@ function setupAudioUnlockFallback() {
     }
     if (ctx.state !== 'running') return;
 
+    cleanup();
     const elapsedMs = performance.now() - revealStartPerf;
     const remainingPrologueMs = STAR_IGNITE_SEC * 1000 - elapsedMs;
     if (remainingPrologueMs > 1200) {
@@ -1183,8 +1232,22 @@ function setupAudioUnlockFallback() {
     }
   };
 
-  window.addEventListener('pointerdown', unlock, { passive: true });
-  window.addEventListener('keydown', unlock);
+  const unlockFromGesture = (e) => {
+    // Do not intercept clicks on the toolbar/music button or modal to avoid double-toggling
+    if (e.target instanceof Element && e.target.closest('.toolbar, .modal-backdrop')) {
+      return;
+    }
+    tryResumeAndPlay();
+  };
+
+  const unlockFromBridge = () => {
+    tryResumeAndPlay();
+  };
+
+  window.addEventListener('pointerdown', unlockFromGesture, { passive: true });
+  window.addEventListener('touchstart', unlockFromGesture, { passive: true });
+  window.addEventListener('keydown', unlockFromGesture);
+  document.addEventListener('WeixinJSBridgeReady', unlockFromBridge, false);
 }
 
 function startEntrance() {
@@ -1201,16 +1264,31 @@ function startEntrance() {
 
   if (topBar) topBar.classList.add('is-cinematic-hidden');
 
-  const started = audio.startPrologue(STAR_IGNITE_SEC * 1000);
+  let started = false;
+  try {
+    started = audio.startPrologue(STAR_IGNITE_SEC * 1000);
+  } catch {
+    started = false;
+  }
   updateMusicUi(started);
   if (!started) {
     setupAudioUnlockFallback();
   }
+
+  // Failsafe: ensure toolbar and typography always emerge even if RAF was throttled in background tab
+  window.setTimeout(() => {
+    if (!finaleRevealed) {
+      finaleRevealed = true;
+      if (topBar) topBar.classList.remove('is-cinematic-hidden');
+      artDock.hidden = false;
+      artDock.classList.add('is-revealed');
+    }
+  }, (FINALE_REVEAL_SEC + 1.2) * 1000);
 }
 
 // ---------- UI Controls ----------
-btnMusic.addEventListener('click', () => {
-  const playing = audio.toggle();
+btnMusic.addEventListener('click', async () => {
+  const playing = await audio.toggleAsync();
   userMutedAudio = !playing;
   updateMusicUi(playing);
 });
@@ -1432,18 +1510,23 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+function syncViewportSize() {
+  const { w, h } = getViewportSize();
+  lastViewportW = w;
+  lastViewportH = h;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(w, h, false);
+  sharedUniforms.uPixelRatio.value = dpr;
+  applyResponsiveCamera(false);
+  clampDockToViewport();
+}
+
 // Resize listener
 let resizeTimer = null;
 window.addEventListener('resize', () => {
   if (resizeTimer) clearTimeout(resizeTimer);
-  resizeTimer = window.setTimeout(() => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    renderer.setPixelRatio(dpr);
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    sharedUniforms.uPixelRatio.value = dpr;
-    applyResponsiveCamera(false);
-    clampDockToViewport();
-  }, 80);
+  resizeTimer = window.setTimeout(syncViewportSize, 80);
 });
 
 function easeInOutSine(t) {
@@ -1459,6 +1542,13 @@ let lastTime = performance.now();
 
 function animate(now) {
   requestAnimationFrame(animate);
+
+  // Catch late layout sizing when opened in a new mobile tab
+  const { w, h } = getViewportSize();
+  if (w !== lastViewportW || h !== lastViewportH) {
+    syncViewportSize();
+  }
+
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
 
@@ -1511,6 +1601,7 @@ function animate(now) {
 }
 
 // Initialize Card & Immediately Start 7.5s Entrance Choreography
+window.__CHRISTMAS_INIT_OK = true;
 loadParamsFromUrl();
 renderCardContent();
 applyTheme(currentCard.theme, false);

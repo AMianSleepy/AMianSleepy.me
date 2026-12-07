@@ -134,6 +134,12 @@
     </div>
   </div>
 
+  <!-- Subtle Audio Autoplay Hint (only shown if browser blocks autoplay until first touch) -->
+  <div class="audio-hint-pill" id="audio-hint-pill" hidden>
+    <span class="audio-hint-dot" aria-hidden="true"></span>
+    <span>轻触屏幕任意处开启圣诞音乐</span>
+  </div>
+
   <!-- Toast notification -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -146,5 +152,20 @@
   </div>
 
   <script type="module" src="./app.js"></script>
+  <script>
+    // Safety net: if module loading or WebGL initialization fails on older mobile webviews, never stay black screen
+    window.setTimeout(function () {
+      if (window.__CHRISTMAS_INIT_OK) return;
+      var fb = document.getElementById('webgl-fallback');
+      var topBar = document.getElementById('top-bar');
+      var artDock = document.getElementById('art-dock');
+      if (fb) fb.hidden = false;
+      if (topBar) topBar.classList.remove('is-cinematic-hidden');
+      if (artDock) {
+        artDock.hidden = false;
+        artDock.classList.add('is-revealed');
+      }
+    }, 3200);
+  </script>
 </body>
 </html>
