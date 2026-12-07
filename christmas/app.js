@@ -78,6 +78,7 @@ const customForm = document.getElementById('custom-form');
 const inputTo = document.getElementById('input-to');
 const inputFrom = document.getElementById('input-from');
 const inputTheme = document.getElementById('input-theme');
+const inputHideCustomize = document.getElementById('input-hide-customize');
 const shareUrlOutput = document.getElementById('share-url-output');
 const copyStatusEl = document.getElementById('copy-status');
 const btnTestNewTab = document.getElementById('btn-test-new-tab');
@@ -122,12 +123,18 @@ function loadParamsFromUrl() {
   const to = (params.get('to') || '').trim().slice(0, 40);
   const from = (params.get('from') || '').trim().slice(0, 30);
   const theme = params.get('theme') || 'gold';
+  const hideParam = (params.get('hide') || '').toLowerCase();
+  const hideCustomize = hideParam === '1' || hideParam === 'true' || params.get('clean') === '1';
 
   currentCard = {
     to,
     from: from || DEFAULT_CARD.from,
     theme: THEMES[theme] ? theme : 'gold'
   };
+
+  if (btnCustomize) {
+    btnCustomize.hidden = hideCustomize;
+  }
 }
 
 function renderCardContent() {
@@ -1395,7 +1402,8 @@ function getFormCardData() {
   return {
     to: inputTo.value.trim().slice(0, 40),
     from: inputFrom.value.trim().slice(0, 30) || DEFAULT_CARD.from,
-    theme: THEMES[inputTheme.value] ? inputTheme.value : 'gold'
+    theme: THEMES[inputTheme.value] ? inputTheme.value : 'gold',
+    hideCustomize: inputHideCustomize ? inputHideCustomize.checked : true
   };
 }
 
@@ -1404,6 +1412,7 @@ function buildShareUrl(cardData) {
   if (cardData.to) params.set('to', cardData.to);
   if (cardData.from !== DEFAULT_CARD.from) params.set('from', cardData.from);
   if (cardData.theme !== 'gold') params.set('theme', cardData.theme);
+  if (cardData.hideCustomize) params.set('hide', '1');
 
   const query = params.toString();
   const baseHref = window.location.href.split('?')[0].split('#')[0];
@@ -1421,6 +1430,7 @@ function openModal() {
   inputTo.value = currentCard.to;
   inputFrom.value = currentCard.from;
   inputTheme.value = currentCard.theme;
+  if (inputHideCustomize) inputHideCustomize.checked = true;
   syncSharePreview();
   customModal.hidden = false;
   customModal.setAttribute('aria-hidden', 'false');
@@ -1437,23 +1447,32 @@ customModal.addEventListener('click', (e) => {
   if (e.target === customModal) closeModal();
 });
 
-[inputTo, inputFrom, inputTheme].forEach((el) => {
+[inputTo, inputFrom, inputTheme, inputHideCustomize].forEach((el) => {
+  if (!el) return;
   el.addEventListener('input', syncSharePreview);
   el.addEventListener('change', syncSharePreview);
 });
 
 function readFormIntoCard() {
-  currentCard = getFormCardData();
+  const data = getFormCardData();
+  currentCard = {
+    to: data.to,
+    from: data.from,
+    theme: data.theme
+  };
   renderCardContent();
   applyTheme(currentCard.theme, true);
 }
 
 btnPreviewApply.addEventListener('click', () => {
   readFormIntoCard();
-  const shareUrl = buildShareUrl(currentCard);
-  const queryPart = shareUrl.includes('?') ? `?${shareUrl.split('?')[1]}` : window.location.pathname;
+  const previewParams = new URLSearchParams();
+  if (currentCard.to) previewParams.set('to', currentCard.to);
+  if (currentCard.from !== DEFAULT_CARD.from) previewParams.set('from', currentCard.from);
+  if (currentCard.theme !== 'gold') previewParams.set('theme', currentCard.theme);
+  const query = previewParams.toString();
   try {
-    window.history.replaceState(null, '', queryPart);
+    window.history.replaceState(null, '', query ? `?${query}` : window.location.pathname);
   } catch {
     // Ignore history restrictions if opened via file://
   }
@@ -1487,7 +1506,7 @@ async function copyText(text) {
 customForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   readFormIntoCard();
-  const shareUrl = buildShareUrl(currentCard);
+  const shareUrl = buildShareUrl(getFormCardData());
   if (shareUrlOutput) shareUrlOutput.value = shareUrl;
   if (btnTestNewTab) btnTestNewTab.href = shareUrl;
 
