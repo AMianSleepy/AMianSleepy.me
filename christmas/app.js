@@ -67,6 +67,7 @@ const artToggleText = document.getElementById('art-toggle-text');
 const artToEl = document.getElementById('art-to');
 const artFromEl = document.getElementById('art-from');
 
+const topBar = document.getElementById('top-bar');
 const btnMusic = document.getElementById('btn-music');
 const musicIcon = document.getElementById('music-icon');
 const musicLabel = document.getElementById('music-label');
@@ -94,7 +95,17 @@ let toastTimer = null;
 let isRevealed = false;
 let gatherProgress = 0; // 0 = swirling chaos, 1 = assembled tree
 let gatherTarget = 0;
+let revealStartPerf = 0;
+let starBurstFired = false;
+let finaleRevealed = false;
+let cameraChoreoActive = false;
+let userTookCameraControl = false;
 let wasPlayingBeforeHide = false;
+
+const GATHER_DURATION_SEC = 5.5;
+const STAR_IGNITE_SEC = 5.4;
+const FINALE_REVEAL_SEC = 6.0;
+const CAMERA_GLIDE_SEC = 5.9;
 
 function showToast(text) {
   if (!toastEl) return;
@@ -166,11 +177,34 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.055;
 controls.enablePan = false;
 controls.minDistance = 4.6;
-controls.maxDistance = 16.5;
+controls.maxDistance = 20.0;
 controls.minPolarAngle = Math.PI * 0.18;
 controls.maxPolarAngle = Math.PI * 0.58;
 controls.autoRotate = true;
-controls.autoRotateSpeed = 0.36;
+controls.autoRotateSpeed = 0.32;
+
+const cameraBaseTarget = new THREE.Vector3(0, 0.28, 0);
+const cameraFinalPos = new THREE.Vector3(0, 1.38, 9.2);
+const cameraStartPos = new THREE.Vector3(-8.5, 3.3, 11.2);
+let cameraFinalRadius = 9.2;
+let cameraStartRadius = 13.6;
+const CAMERA_START_AZIMUTH = -0.78;
+
+controls.addEventListener('start', () => {
+  userTookCameraControl = true;
+  cameraChoreoActive = false;
+  controls.autoRotate = true;
+});
+
+function computeCameraStartFromFinal() {
+  cameraFinalRadius = cameraFinalPos.z;
+  cameraStartRadius = cameraFinalRadius * 1.46;
+  cameraStartPos.set(
+    Math.sin(CAMERA_START_AZIMUTH) * cameraStartRadius,
+    cameraFinalPos.y + 1.85,
+    Math.cos(CAMERA_START_AZIMUTH) * cameraStartRadius
+  );
+}
 
 function applyResponsiveCamera(resetPosition = false) {
   const w = window.innerWidth;
@@ -182,23 +216,23 @@ function applyResponsiveCamera(resetPosition = false) {
   if (aspect < 0.78) {
     camera.clearViewOffset();
     // Leave generous top clearance below the toolbar on mobile & WeChat webviews
-    controls.target.set(0, 0.08, 0);
-    if (resetPosition) {
-      camera.position.set(0, 1.55, 12.2);
-    }
+    cameraBaseTarget.set(0, 0.08, 0);
+    cameraFinalPos.set(0, 1.55, 12.2);
   } else if (w >= 960) {
     // Shift rendered projection gently right so tree & left typography stay balanced without wide void
     camera.setViewOffset(w, h, -w * 0.082, 0, w, h);
-    controls.target.set(0, 0.28, 0);
-    if (resetPosition) {
-      camera.position.set(0, 1.38, 9.2);
-    }
+    cameraBaseTarget.set(0, 0.28, 0);
+    cameraFinalPos.set(0, 1.38, 9.2);
   } else {
     camera.clearViewOffset();
-    controls.target.set(0, 0.2, 0);
-    if (resetPosition) {
-      camera.position.set(0, 1.4, 8.8);
-    }
+    cameraBaseTarget.set(0, 0.2, 0);
+    cameraFinalPos.set(0, 1.4, 8.8);
+  }
+
+  computeCameraStartFromFinal();
+  controls.target.copy(cameraBaseTarget);
+  if (resetPosition) {
+    camera.position.copy(isRevealed ? cameraFinalPos : cameraStartPos);
   }
   camera.updateProjectionMatrix();
   controls.update();
@@ -438,8 +472,8 @@ function buildTreeSystem() {
         float ease = easeOutCubic(localProgress);
         vGather = ease;
 
-        // Subtle orbital swirl in chaos state
-        float swirlAngle = (1.0 - ease) * (1.8 + aPhase * 0.25) + uTime * 0.16 * (1.0 - ease);
+        // Subtle orbital swirl in chaos state (slower, grander vortex for 5.5s prologue)
+        float swirlAngle = (1.0 - ease) * (3.1 + aPhase * 0.32) + uTime * 0.14 * (1.0 - ease);
         float cs = cos(swirlAngle);
         float sn = sin(swirlAngle);
         vec3 chaosSwirled = vec3(
@@ -1127,22 +1161,24 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 
-// ---------- Ceremonial Reveal ----------
+// ---------- Ceremonial Reveal (7.5s Apple-style Choreography) ----------
 function revealTree() {
   if (isRevealed) return;
   isRevealed = true;
   gatherTarget = 1;
+  revealStartPerf = performance.now();
+  starBurstFired = false;
+  finaleRevealed = false;
+  cameraChoreoActive = !userTookCameraControl;
+  if (cameraChoreoActive) {
+    controls.autoRotate = false;
+  }
 
   introOverlay.classList.add('is-hidden');
-  artDock.hidden = false;
+  if (topBar) topBar.classList.add('is-cinematic-hidden');
 
-  const started = audio.start();
+  const started = audio.startPrologue(STAR_IGNITE_SEC * 1000);
   updateMusicUi(started);
-  audio.playRevealChime();
-
-  window.setTimeout(() => {
-    triggerBurst(new THREE.Vector3(0, TREE_BASE_Y + TREE_HEIGHT + 0.2, 0));
-  }, 1350);
 }
 
 introTrigger.addEventListener('click', revealTree);
@@ -1366,8 +1402,8 @@ customForm.addEventListener('submit', async (e) => {
 // Handle visibility changes cleanly on mobile / WeChat
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    wasPlayingBeforeHide = audio.isPlaying;
-    if (audio.isPlaying) {
+    wasPlayingBeforeHide = audio.isPlaying || audio.isInPrologue;
+    if (wasPlayingBeforeHide) {
       audio.stop();
       updateMusicUi(false);
     }
@@ -1391,6 +1427,14 @@ window.addEventListener('resize', () => {
   }, 80);
 });
 
+function easeInOutSine(t) {
+  return -(Math.cos(Math.PI * t) - 1) / 2;
+}
+
+function easeOutQuart(t) {
+  return 1 - Math.pow(1 - t, 4);
+}
+
 // ---------- Render Loop ----------
 let lastTime = performance.now();
 
@@ -1401,10 +1445,44 @@ function animate(now) {
 
   sharedUniforms.uTime.value += dt;
 
-  // Smooth gather transition
-  if (gatherProgress < gatherTarget) {
-    gatherProgress = Math.min(gatherTarget, gatherProgress + dt * 0.44);
-    sharedUniforms.uGather.value = gatherProgress;
+  if (isRevealed && revealStartPerf > 0) {
+    const elapsedSec = (now - revealStartPerf) / 1000;
+
+    // 1. Slow meditative particle assembly over 5.5s with Apple-like easing
+    if (gatherProgress < gatherTarget) {
+      const rawT = Math.min(1, elapsedSec / GATHER_DURATION_SEC);
+      gatherProgress = 0.45 * easeOutQuart(rawT) + 0.55 * easeInOutSine(rawT);
+      sharedUniforms.uGather.value = gatherProgress;
+    }
+
+    // 2. Smooth cinematic spherical camera dolly-in & settle over 5.9s (yields immediately on user drag)
+    if (cameraChoreoActive && !userTookCameraControl) {
+      const camT = Math.min(1, elapsedSec / CAMERA_GLIDE_SEC);
+      const camEase = 0.5 * easeOutQuart(camT) + 0.5 * easeInOutSine(camT);
+      const r = THREE.MathUtils.lerp(cameraStartRadius, cameraFinalRadius, camEase);
+      const y = THREE.MathUtils.lerp(cameraStartPos.y, cameraFinalPos.y, camEase);
+      const theta = THREE.MathUtils.lerp(CAMERA_START_AZIMUTH, 0, camEase);
+      camera.position.set(Math.sin(theta) * r, y, Math.cos(theta) * r);
+      controls.target.copy(cameraBaseTarget);
+      if (camT >= 1) {
+        cameraChoreoActive = false;
+        controls.autoRotate = true;
+      }
+    }
+
+    // 3. Crown star ignition shockwave at ~5.4s
+    if (!starBurstFired && elapsedSec >= STAR_IGNITE_SEC) {
+      starBurstFired = true;
+      triggerBurst(new THREE.Vector3(0, TREE_BASE_Y + TREE_HEIGHT + 0.28, 0));
+    }
+
+    // 4. Finale: reveal borderless artistic typography & toolbar smoothly at ~6.0s
+    if (!finaleRevealed && elapsedSec >= FINALE_REVEAL_SEC) {
+      finaleRevealed = true;
+      if (topBar) topBar.classList.remove('is-cinematic-hidden');
+      artDock.hidden = false;
+      artDock.classList.add('is-revealed');
+    }
   }
 
   lerpSceneColors(dt);

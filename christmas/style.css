@@ -97,6 +97,15 @@ body {
   gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  transition: opacity 1.4s cubic-bezier(0.22, 1, 0.36, 1), filter 1.4s cubic-bezier(0.22, 1, 0.36, 1), transform 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.top-bar.is-cinematic-hidden .toolbar {
+  opacity: 0;
+  filter: blur(8px);
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), filter 0.8s ease, transform 0.8s ease;
 }
 
 .pill-btn {
@@ -196,7 +205,7 @@ body {
   opacity: 0.45;
 }
 
-/* Ceremonial Intro Overlay */
+/* Ceremonial Intro Overlay (Apple Liquid Glass) */
 .intro-overlay {
   position: fixed;
   inset: 0;
@@ -205,8 +214,8 @@ body {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: radial-gradient(circle at 50% 50%, rgba(8, 14, 30, 0.2) 0%, rgba(3, 6, 15, 0.62) 100%);
-  transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.9s ease;
+  background: radial-gradient(circle at 50% 48%, rgba(8, 14, 30, 0.14) 0%, rgba(2, 5, 14, 0.56) 100%);
+  transition: opacity 1.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 1.35s ease;
 }
 
 .intro-overlay.is-hidden {
@@ -216,86 +225,138 @@ body {
 }
 
 .intro-card {
-  width: min(390px, 100%);
-  padding: 36px 28px 32px;
-  border-radius: 28px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(10, 16, 34, 0.54);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  position: relative;
+  width: min(376px, 100%);
+  padding: 38px 28px 34px;
+  border-radius: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.025) 48%, rgba(10, 16, 34, 0.28) 100%);
+  backdrop-filter: blur(34px) saturate(165%);
+  -webkit-backdrop-filter: blur(34px) saturate(165%);
   text-align: center;
   cursor: pointer;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease;
+  overflow: hidden;
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  transition:
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.45s ease,
+    opacity 1.15s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Specular Liquid Glass Rim Highlight */
+.intro-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.04) 45%, var(--accent-soft) 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.intro-overlay.is-hidden .intro-card {
+  opacity: 0;
+  transform: scale(1.045);
+  filter: blur(18px);
 }
 
 .intro-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--accent);
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 .intro-star {
-  color: var(--accent);
-  filter: drop-shadow(0 0 18px var(--accent-glow));
+  color: rgba(255, 255, 255, 0.92);
+  filter: drop-shadow(0 0 16px var(--accent-glow));
   margin-bottom: 14px;
-  animation: pulseStar 2.6s ease-in-out infinite;
+  animation: pulseStar 3.4s ease-in-out infinite;
 }
 
 @keyframes pulseStar {
-  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.92; }
-  50% { transform: scale(1.1) rotate(6deg); opacity: 1; }
+  0%, 100% { transform: scale(1); opacity: 0.86; }
+  50% { transform: scale(1.08); opacity: 1; }
 }
 
 .intro-recipient {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.16em;
   color: var(--accent);
 }
 
 .intro-title {
-  margin: 0 0 10px;
-  font-family: var(--font-serif);
-  font-size: clamp(24px, 5.5vw, 30px);
+  margin: 0 0 9px;
+  font-family: var(--font-sans);
+  font-size: clamp(24px, 5.5vw, 29px);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.015em;
   color: #fff;
 }
 
 .intro-subtitle {
-  margin: 0 0 24px;
-  font-size: 14px;
-  color: var(--text-muted);
+  margin: 0 0 26px;
+  font-size: 13.5px;
+  letter-spacing: 0.01em;
+  color: rgba(241, 245, 249, 0.68);
 }
 
 .intro-cta {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 12px 26px;
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--accent), #fff3c4);
-  color: #14120c;
-  font-size: 14px;
-  font-weight: 700;
-  box-shadow: 0 10px 30px var(--accent-soft);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(232, 237, 244, 0.9) 100%);
+  color: #0b0f19;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.36),
+    0 0 22px var(--accent-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
 }
 
-body[data-theme="aurora"] .intro-cta {
-  background: linear-gradient(135deg, #7ce8ff, #dbeafe);
-  color: #061322;
+.intro-cta::after {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -60%;
+  width: 48%;
+  height: 200%;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.72) 50%, transparent 80%);
+  transform: skewX(-18deg);
+  animation: ctaSheen 4.2s ease-in-out infinite;
+  pointer-events: none;
 }
 
-body[data-theme="nebula"] .intro-cta {
-  background: linear-gradient(135deg, #f6a4ca, #fde2f3);
-  color: #210718;
+@keyframes ctaSheen {
+  0%, 55% { left: -60%; }
+  100% { left: 135%; }
+}
+
+.cta-sparkle {
+  color: #1f2937;
+  font-size: 12px;
 }
 
 .intro-card:hover .intro-cta {
-  transform: scale(1.04);
-  box-shadow: 0 14px 36px var(--accent-glow);
+  transform: scale(1.035);
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.42),
+    0 0 28px var(--accent-glow),
+    inset 0 1px 0 #fff;
 }
 
 /* Pure Borderless Artistic Typography Floating in Left Open Area */
@@ -306,23 +367,66 @@ body[data-theme="nebula"] .intro-cta {
   transform: translateY(-50%);
   z-index: 12;
   touch-action: none;
-  animation: artRevealLeft 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .art-dock.is-positioned {
   transform: none;
-  animation: none;
 }
 
-@keyframes artRevealLeft {
+@keyframes appleSoftRise {
   from {
     opacity: 0;
-    transform: translate(-24px, -50%);
+    filter: blur(10px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
-    transform: translate(0, -50%);
+    filter: blur(0);
+    transform: translateY(0);
   }
+}
+
+.art-dock.is-revealed .art-to {
+  opacity: 0;
+  animation: appleSoftRise 1.25s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
+}
+
+.art-dock.is-revealed .art-merry {
+  opacity: 0;
+  animation: appleSoftRise 1.3s cubic-bezier(0.16, 1, 0.3, 1) 0.22s forwards;
+}
+
+.art-dock.is-revealed .art-christmas {
+  opacity: 0;
+  animation: appleSoftRise 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.42s forwards;
+}
+
+.art-dock.is-revealed .art-flourish {
+  opacity: 0;
+  animation: appleSoftRise 1.25s cubic-bezier(0.16, 1, 0.3, 1) 0.68s forwards;
+}
+
+.art-dock.is-revealed .art-from {
+  opacity: 0;
+  animation: appleSoftRise 1.25s cubic-bezier(0.16, 1, 0.3, 1) 0.88s forwards;
+}
+
+@keyframes appleSoftRiseSubtle {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 0.62;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+.art-dock.is-revealed .art-toggle {
+  opacity: 0;
+  animation: appleSoftRiseSubtle 1.1s cubic-bezier(0.16, 1, 0.3, 1) 1.05s forwards;
 }
 
 .art-greeting {
@@ -735,18 +839,6 @@ body[data-theme="nebula"] .intro-cta {
     top: auto;
     bottom: max(22px, env(safe-area-inset-bottom));
     transform: none;
-    animation: artRevealMobile 1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-
-  @keyframes artRevealMobile {
-    from {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
   }
 
   .art-merry {

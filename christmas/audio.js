@@ -49,6 +49,8 @@ export class ChristmasAudio {
     this.stepIndex = 0;
     this.nextNoteTime = 0;
     this.timerId = null;
+    this.prologueTimerId = null;
+    this.isInPrologue = false;
     this.tempoSecPerBeat = 0.44;
   }
 
@@ -176,9 +178,14 @@ export class ChristmasAudio {
 
   stop() {
     this.isPlaying = false;
+    this.isInPrologue = false;
     if (this.timerId !== null) {
       clearTimeout(this.timerId);
       this.timerId = null;
+    }
+    if (this.prologueTimerId !== null) {
+      clearTimeout(this.prologueTimerId);
+      this.prologueTimerId = null;
     }
     if (this.ctx && this.masterGain) {
       this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
@@ -186,11 +193,78 @@ export class ChristmasAudio {
   }
 
   toggle() {
-    if (this.isPlaying) {
+    if (this.isPlaying || this.isInPrologue) {
       this.stop();
       return false;
     }
     return this.start();
+  }
+
+  // Layered Apple-style prologue soundscape: warm pad + sparse ascending crystal bells -> melody handoff
+  startPrologue(melodyDelayMs = 5400) {
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+
+    if (this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(0.55, ctx.currentTime, 0.08);
+    }
+
+    this.isInPrologue = true;
+    const now = ctx.currentTime;
+    const durSec = melodyDelayMs / 1000;
+
+    // 1. Warm airy ambient pad chord (C4 + G4 + D5 + E5)
+    const padVoices = [NOTE_FREQ.C4 * 0.5, NOTE_FREQ.G4 * 0.5, NOTE_FREQ.D5 * 0.5, NOTE_FREQ.E5 * 0.5];
+    const padFilter = ctx.createBiquadFilter();
+    padFilter.type = 'lowpass';
+    padFilter.frequency.setValueAtTime(420, now);
+    padFilter.frequency.exponentialRampToValueAtTime(1100, now + durSec * 0.75);
+    padFilter.connect(this.masterGain);
+
+    padVoices.forEach((freq) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.032, now + 1.8);
+      gain.gain.exponentialRampToValueAtTime(0.025, now + Math.max(2.0, durSec - 0.5));
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + durSec + 1.2);
+
+      osc.connect(gain);
+      gain.connect(padFilter);
+      osc.start(now);
+      osc.stop(now + durSec + 1.3);
+    });
+
+    // 2. Sparse, meditative ascending crystal notes synced with bottom-to-top spiral rise
+    const crystalSteps = [
+      [0.35, NOTE_FREQ.G4, 0.08],
+      [1.35, NOTE_FREQ.B4, 0.09],
+      [2.35, NOTE_FREQ.D5, 0.1],
+      [3.35, NOTE_FREQ.Fs5, 0.11],
+      [4.30, NOTE_FREQ.B5, 0.12]
+    ];
+    crystalSteps.forEach(([offsetSec, freq, vol]) => {
+      this.playMusicBoxNote(freq, now + offsetSec, 1.3, vol);
+    });
+
+    // 3. Crown star ignition chord & seamless transition into music-box melody
+    this.prologueTimerId = window.setTimeout(() => {
+      this.prologueTimerId = null;
+      if (!this.isInPrologue) return;
+      this.isInPrologue = false;
+
+      const t = ctx.currentTime;
+      [NOTE_FREQ.G5, NOTE_FREQ.B5, NOTE_FREQ.D6, NOTE_FREQ.G6].forEach((freq, idx) => {
+        this.playMusicBoxNote(freq, t + idx * 0.075, 1.25, 0.11);
+      });
+
+      this.start();
+    }, melodyDelayMs + 450);
+
+    return true;
   }
 
   // Shimmering ascending chime for opening reveal
