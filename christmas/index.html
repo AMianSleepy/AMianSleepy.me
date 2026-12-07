@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#040711" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Merry Christmas — 3D Particle Christmas Tree Greeting Card by AMianSleepy." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Merry Christmas · 3D 粒子圣诞树贺卡" />
+  <meta property="og:description" content="点亮属于你的 3D 粒子圣诞树，查收一份冬日祝福。" />
+  <title>Merry Christmas · 3D 粒子圣诞树贺卡</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body data-theme="gold">
+  <!-- 3D WebGL Canvas -->
+  <canvas id="scene-canvas" aria-label="3D 粒子圣诞树交互画布"></canvas>
+
+  <!-- Subtle radial vignette -->
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- Top bar (no back-home button) -->
+  <header class="top-bar">
+    <div class="toolbar" role="toolbar" aria-label="贺卡控制栏">
+      <button type="button" class="pill-btn" id="btn-music" aria-pressed="false" title="开关背景音乐">
+        <span class="btn-icon" id="music-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg>
+        </span>
+        <span class="btn-label" id="music-label">音乐</span>
+      </button>
+
+      <button type="button" class="pill-btn" id="btn-theme" title="切换配色主题">
+        <span class="theme-dot" aria-hidden="true"></span>
+        <span class="btn-label" id="theme-label">暖金</span>
+      </button>
+
+      <button type="button" class="pill-btn accent-pill" id="btn-customize" title="定制专属贺卡发给朋友">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+        <span class="btn-label">定制转发</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Ceremonial Opening Overlay -->
+  <section class="intro-overlay" id="intro-overlay" aria-label="点亮圣诞树开场">
+    <div class="intro-card" id="intro-trigger" role="button" tabindex="0">
+      <div class="intro-star" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="56" height="56">
+          <path d="M32 4 L37.5 24.5 L58 30 L37.5 35.5 L32 56 L26.5 35.5 L6 30 L26.5 24.5 Z" fill="currentColor" />
+        </svg>
+      </div>
+      <p class="intro-recipient" id="intro-recipient" hidden></p>
+      <h1 class="intro-title">A Winter Gift For You</h1>
+      <p class="intro-subtitle">轻触下方按钮，汇聚星光点亮圣诞树</p>
+      <span class="intro-cta">
+        <span class="cta-sparkle" aria-hidden="true">✦</span>
+        <span>点击点亮圣诞树</span>
+      </span>
+    </div>
+  </section>
+
+  <!-- Borderless Artistic Typography Floating in Left Open Area (Draggable & Collapsible) -->
+  <aside class="art-dock" id="art-dock" aria-label="圣诞艺术字祝福" hidden>
+    <div class="art-greeting" id="art-greeting">
+      <div class="art-body" id="art-body">
+        <p class="art-to" id="art-to" hidden></p>
+        <h2 class="art-title" aria-label="Merry Christmas">
+          <span class="art-merry">Merry</span>
+          <span class="art-christmas">Christmas</span>
+        </h2>
+        <div class="art-flourish" aria-hidden="true">
+          <span class="flourish-line"></span>
+          <span class="flourish-star">✦</span>
+          <span class="flourish-line short"></span>
+        </div>
+        <p class="art-from" id="art-from">— AMian</p>
+      </div>
+
+      <button type="button" class="art-toggle" id="btn-art-toggle" aria-expanded="true" title="收起或展开文字">
+        <span id="art-toggle-text">收起</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Customizer Modal -->
+  <div class="modal-backdrop" id="custom-modal" hidden aria-hidden="true">
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-title">定制专属圣诞贺卡</h3>
+          <p class="modal-sub">填写对方称呼与署名，可复制链接或新窗口打开测试</p>
+        </div>
+        <button type="button" class="icon-close" id="btn-modal-close" aria-label="关闭定制面板">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form class="modal-form" id="custom-form">
+        <div class="form-group">
+          <label for="input-to">对方称呼（选填）</label>
+          <input id="input-to" type="text" maxlength="40" placeholder="例如：Alex / 小明" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="input-from">你的署名</label>
+            <input id="input-from" type="text" maxlength="30" placeholder="AMian" />
+          </div>
+
+          <div class="form-group">
+            <label for="input-theme">默认配色主题</label>
+            <select id="input-theme">
+              <option value="gold">暖金鎏光（经典）</option>
+              <option value="aurora">极光冰蓝（清冷）</option>
+              <option value="nebula">粉紫星云（梦幻）</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Live Generated Link Box for Local Testing & Sharing -->
+        <div class="share-preview-box">
+          <div class="label-row">
+            <label for="share-url-output">专属贺卡链接（实时生成）</label>
+            <span class="copy-status" id="copy-status"></span>
+          </div>
+          <div class="share-url-row">
+            <input id="share-url-output" type="text" readonly aria-label="生成的专属贺卡链接" />
+            <button type="submit" class="mini-copy-btn" id="btn-copy-link">复制</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="action-btn secondary" id="btn-preview-apply">应用到当前页</button>
+          <a class="action-btn primary" id="btn-test-new-tab" href="./" target="_blank" rel="noopener noreferrer">新窗口打开测试</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- WebGL Fallback -->
+  <div class="webgl-fallback" id="webgl-fallback" hidden>
+    <div class="fallback-box">
+      <h2>Merry Christmas</h2>
+      <p>当前浏览器暂不支持 WebGL 3D 渲染，建议在微信外或现代浏览器中打开以体验完整 3D 粒子圣诞树。</p>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

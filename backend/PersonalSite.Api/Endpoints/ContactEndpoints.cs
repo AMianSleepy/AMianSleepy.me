@@ -35,6 +35,6 @@ public static class ContactEndpoints
         // - 写入数据库（投递队列）
         // - 调用邮件服务（SendGrid/SMTP）
         // - 增加速率限制、防滥用、验证码
-        return TypedResults.Accepted();
+        return TypedResults.Accepted((string?)null);
     }
 }
