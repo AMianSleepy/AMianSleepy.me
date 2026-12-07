@@ -181,6 +181,7 @@
         const frame = document.getElementById('journey-frame');
         const visualContainer = document.getElementById('journey-visual');
         let hasPlayed = false;
+        let pendingPlayTimer = null;
         
         const sendMessage = (action) => {
           if (frame && frame.contentWindow) {
@@ -193,8 +194,13 @@
           entries.forEach(entry => {
             if (!visualContainer) return;
             const isVisible = entry.intersectionRatio >= 0.5;
+            if (pendingPlayTimer) {
+              clearTimeout(pendingPlayTimer);
+              pendingPlayTimer = null;
+            }
             if (isVisible) {
-              setTimeout(() => {
+              pendingPlayTimer = setTimeout(() => {
+                pendingPlayTimer = null;
                 if (!hasPlayed) {
                   sendMessage('play');
                   hasPlayed = true;

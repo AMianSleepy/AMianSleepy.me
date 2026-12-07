@@ -375,10 +375,12 @@
         let currentSceneRemaining = 0;
         let progressRafId = null;
         let hasStarted = false;
+        let activeSceneToken = 0;
 
         const scheduledTimeouts = [];
         const activeAnimations = [];
         const rafQueue = [];
+        const activeRafIds = new Set();
 
         function removeTimeoutEntry(entry) {
             const index = scheduledTimeouts.indexOf(entry);
@@ -442,17 +444,40 @@
             return animation;
         }
 
-        function requestFrame(callback) {
+        function requestFrame(callback, token = activeSceneToken) {
+            const wrapped = () => {
+                if (token !== activeSceneToken) return;
+                callback();
+            };
+
             if (isPaused) {
-                rafQueue.push(callback);
+                rafQueue.push({ callback: wrapped, token });
                 return 0;
             }
-            return requestAnimationFrame(callback);
+            const id = requestAnimationFrame(() => {
+                activeRafIds.delete(id);
+                wrapped();
+            });
+            activeRafIds.add(id);
+            return id;
+        }
+
+        function cancelAllFrames() {
+            activeRafIds.forEach((id) => cancelAnimationFrame(id));
+            activeRafIds.clear();
+            rafQueue.length = 0;
         }
 
         function drainRafQueue() {
             const queued = rafQueue.splice(0, rafQueue.length);
-            queued.forEach((callback) => requestAnimationFrame(callback));
+            queued.forEach((entry) => {
+                if (entry.token !== activeSceneToken) return;
+                const id = requestAnimationFrame(() => {
+                    activeRafIds.delete(id);
+                    entry.callback();
+                });
+                activeRafIds.add(id);
+            });
         }
 
         // --- 播放控制 ---
@@ -516,7 +541,7 @@
             currentSceneDuration = 0;
             currentSceneRemaining = 0;
             activeAnimations.length = 0;
-            rafQueue.length = 0;
+            cancelAllFrames();
             clearAllScheduledTimeouts();
 
             if (progressRafId) {
@@ -548,6 +573,12 @@
         }
 
         function playScene(index) {
+            // 每次切换场景都递增 token 并清理上一场景的定时器/动画帧，防止虚线等异步绘制泄漏到下一场景
+            activeSceneToken++;
+            clearAllScheduledTimeouts();
+            cancelAllFrames();
+            activeAnimations.length = 0;
+
             if (index >= scenes.length) {
                 progressBar.style.width = '100%';
                 if (replayButton) replayButton.classList.add('replay-visible');
@@ -557,8 +588,9 @@
             const scene = scenes[index];
             currentSceneIndex = index;
 
-            // 1. 清理舞台
+            // 1. 清理舞台与画布状态
             stage.innerHTML = '';
+            ctx.setLineDash([]);
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
             // 2. 设置字幕
@@ -707,23 +739,32 @@
                     });
 
                     // Draw line (simple simulation)
+                    const sceneToken = activeSceneToken;
                     drawConnection(
                         ctx,
                         {x: window.innerWidth * 0.2 + 125, y: window.innerHeight * 0.4}, 
-                        {x: window.innerWidth * (parseFloat(pos.x)/100), y: window.innerHeight * (parseFloat(pos.y)/100)}
+                        {x: window.innerWidth * (parseFloat(pos.x)/100), y: window.innerHeight * (parseFloat(pos.y)/100)},
+                        sceneToken
                     );
 
                 }, pos.delay);
             });
         }
 
-        function drawConnection(ctx, start, end) {
+        function drawConnection(ctx, start, end, sceneToken) {
             // 简单的 Canvas 连线动画
             let progress = 0;
             function animateLine() {
+                if (sceneToken !== activeSceneToken) return;
+                if (isPaused) {
+                    requestFrame(animateLine, sceneToken);
+                    return;
+                }
+
                 progress += 0.05;
                 if(progress > 1) progress = 1;
                 
+                ctx.save();
                 ctx.beginPath();
                 ctx.moveTo(start.x, start.y);
                 ctx.lineTo(start.x + (end.x - start.x) * progress, start.y + (end.y - start.y) * progress);
@@ -731,8 +772,9 @@
                 ctx.lineWidth = 2;
                 ctx.setLineDash([5, 5]);
                 ctx.stroke();
+                ctx.restore();
 
-                if (progress < 1) requestFrame(animateLine);
+                if (progress < 1) requestFrame(animateLine, sceneToken);
             }
             animateLine();
         }
