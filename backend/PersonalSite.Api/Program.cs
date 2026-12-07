@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using PersonalSite.Api.Endpoints;
 
@@ -40,6 +41,11 @@ if (File.Exists(Path.Combine(siteRoot, "index.html")))
         await next();
     });
 
+    var contentTypeProvider = new FileExtensionContentTypeProvider();
+    contentTypeProvider.Mappings[".task"] = "application/octet-stream";
+    contentTypeProvider.Mappings[".wasm"] = "application/wasm";
+    contentTypeProvider.Mappings[".mjs"] = "application/javascript";
+
     var fileProvider = new PhysicalFileProvider(siteRoot);
     app.UseDefaultFiles(new DefaultFilesOptions
     {
@@ -47,7 +53,8 @@ if (File.Exists(Path.Combine(siteRoot, "index.html")))
     });
     app.UseStaticFiles(new StaticFileOptions
     {
-        FileProvider = fileProvider
+        FileProvider = fileProvider,
+        ContentTypeProvider = contentTypeProvider
     });
 }
 

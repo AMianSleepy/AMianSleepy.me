@@ -1,6 +1,8 @@
 import * as THREE from './vendor/three-bundle.js';
 import { OrbitControls } from './vendor/three-bundle.js';
 import { ChristmasAudio } from './audio.js';
+import { AirGestureController } from './gesture.js';
+import { FireworkShowManager } from './fireworks.js';
 
 const THEMES = {
   gold: {
@@ -70,6 +72,12 @@ const musicIcon = document.getElementById('music-icon');
 const musicLabel = document.getElementById('music-label');
 const btnTheme = document.getElementById('btn-theme');
 const themeLabel = document.getElementById('theme-label');
+const btnGesture = document.getElementById('btn-gesture');
+const gestureLabel = document.getElementById('gesture-label');
+const gestureHud = document.getElementById('gesture-hud');
+const gesturePill = document.getElementById('gesture-pill');
+const btnGestureHelp = document.getElementById('btn-gesture-help');
+const gestureLegend = document.getElementById('gesture-legend');
 const btnCustomize = document.getElementById('btn-customize');
 
 const customModal = document.getElementById('custom-modal');
@@ -217,7 +225,7 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.055;
 controls.enablePan = false;
-controls.minDistance = 4.6;
+controls.minDistance = 2.8;
 controls.maxDistance = 20.0;
 controls.minPolarAngle = Math.PI * 0.18;
 controls.maxPolarAngle = Math.PI * 0.58;
@@ -358,9 +366,9 @@ function createChaosPosition(radiusMin = 3.5, radiusMax = 9.5) {
 
 function buildTreeSystem() {
   const mobile = isMobileViewport();
-  const needleCount = mobile ? 4200 : 7200;
-  const ornamentCount = mobile ? 340 : 540;
-  const trunkCount = mobile ? 260 : 420;
+  const needleCount = mobile ? 7400 : 13400;
+  const ornamentCount = mobile ? 620 : 900;
+  const trunkCount = mobile ? 480 : 700;
   const total = needleCount + ornamentCount + trunkCount;
 
   const positions = new Float32Array(total * 3);
@@ -373,25 +381,29 @@ function buildTreeSystem() {
 
   let idx = 0;
 
-  // Conical multi-tiered evergreen foliage
-  const tiers = 8;
+  // Conical multi-tiered evergreen foliage sculpted into primary boughs & lateral pine-needle fans
+  const tiers = 10;
   for (let i = 0; i < needleCount; i++) {
-    const h = Math.pow(Math.random(), 0.85); // denser lower-mid, graceful tip
+    const h = Math.pow(Math.random(), 0.88);
     const y = TREE_BASE_Y + h * TREE_HEIGHT;
 
-    // Tiered bough silhouette
     const tierPos = (h * tiers) % 1;
-    const tierFlare = 1.0 - 0.34 * Math.pow(tierPos, 0.75);
-    const coneRadius = (1.0 - h) * TREE_MAX_RADIUS * (0.76 + 0.28 * tierFlare);
+    const tierFlare = 1.0 - 0.36 * Math.pow(tierPos, 0.72);
+    const coneRadius = (1.0 - h) * TREE_MAX_RADIUS * (0.75 + 0.30 * tierFlare);
 
-    // Organic branch spoke clustering
-    const branches = 7 + Math.floor((1 - h) * 5);
-    const spokeAngle = Math.floor(Math.random() * branches) * ((Math.PI * 2) / branches) + h * 1.8;
-    const angle = spokeAngle + (Math.random() - 0.5) * (0.65 + (1 - h) * 0.45);
+    // Primary branch spoke + secondary lateral twig fan clusters
+    const branches = 7 + Math.floor((1 - h) * 6);
+    const branchIdx = Math.floor(Math.random() * branches);
+    const spokeAngle = branchIdx * ((Math.PI * 2) / branches) + h * 1.95;
 
-    const radialBias = Math.pow(Math.random(), 0.48); // bias toward outer silhouette
-    const r = coneRadius * radialBias;
-    const droop = -0.14 * radialBias * (1 - h * 0.5);
+    const radialBias = Math.pow(Math.random(), 0.52);
+    // Lateral fan spread narrows near trunk and fans out along twigs
+    const twigFan = (Math.random() - 0.5) * (0.28 + 0.42 * radialBias);
+    const twigSubAngle = (Math.random() - 0.5) * 0.12;
+    const angle = spokeAngle + twigFan + twigSubAngle;
+
+    const r = coneRadius * radialBias + (Math.random() - 0.5) * 0.04;
+    const droop = -0.15 * radialBias * (1 - h * 0.48) + (Math.random() - 0.5) * 0.032;
 
     positions[idx * 3] = Math.cos(angle) * r;
     positions[idx * 3 + 1] = y + droop;
@@ -404,22 +416,22 @@ function buildTreeSystem() {
 
     roles[idx] = 0;
     phases[idx] = Math.random() * Math.PI * 2;
-    sizes[idx] = (0.75 + Math.random() * 0.95) * (radialBias > 0.82 ? 1.25 : 0.95);
+    sizes[idx] = (0.85 + Math.random() * 0.72) * (radialBias > 0.78 ? 1.2 : 0.95);
     heightNorms[idx] = h;
     radialNorms[idx] = radialBias;
     idx++;
   }
 
-  // Luminous ornaments scattered on outer branches
+  // Jewel ornaments placed cleanly on outer bough tips
   for (let i = 0; i < ornamentCount; i++) {
-    const h = 0.06 + Math.random() * 0.86;
+    const h = 0.05 + Math.random() * 0.88;
     const y = TREE_BASE_Y + h * TREE_HEIGHT;
     const tierPos = (h * tiers) % 1;
-    const tierFlare = 1.0 - 0.34 * Math.pow(tierPos, 0.75);
-    const coneRadius = (1.0 - h) * TREE_MAX_RADIUS * (0.78 + 0.28 * tierFlare);
+    const tierFlare = 1.0 - 0.36 * Math.pow(tierPos, 0.72);
+    const coneRadius = (1.0 - h) * TREE_MAX_RADIUS * (0.77 + 0.30 * tierFlare);
 
     const angle = Math.random() * Math.PI * 2;
-    const r = coneRadius * (0.86 + Math.random() * 0.16);
+    const r = coneRadius * (0.87 + Math.random() * 0.14);
 
     positions[idx * 3] = Math.cos(angle) * r;
     positions[idx * 3 + 1] = y - 0.08;
@@ -432,18 +444,18 @@ function buildTreeSystem() {
 
     roles[idx] = 1 + (i % 3); // 1, 2, 3
     phases[idx] = Math.random() * Math.PI * 2;
-    sizes[idx] = 2.0 + Math.random() * 1.45;
+    sizes[idx] = 1.75 + Math.random() * 1.05;
     heightNorms[idx] = h;
     radialNorms[idx] = 1.0;
     idx++;
   }
 
-  // Warm glowing base trunk
+  // Textured warm glowing base trunk
   for (let i = 0; i < trunkCount; i++) {
     const h = Math.random();
-    const y = TREE_BASE_Y - 0.35 + h * 0.65;
+    const y = TREE_BASE_Y - 0.36 + h * 0.68;
     const angle = Math.random() * Math.PI * 2;
-    const r = (0.14 + Math.random() * 0.16) * (1.1 - h * 0.25);
+    const r = (0.12 + Math.random() * 0.14) * (1.12 - h * 0.28);
 
     positions[idx * 3] = Math.cos(angle) * r;
     positions[idx * 3 + 1] = y;
@@ -456,9 +468,9 @@ function buildTreeSystem() {
 
     roles[idx] = 4;
     phases[idx] = Math.random() * Math.PI * 2;
-    sizes[idx] = 0.85 + Math.random() * 0.65;
+    sizes[idx] = 0.85 + Math.random() * 0.50;
     heightNorms[idx] = 0.02;
-    radialNorms[idx] = 0.2;
+    radialNorms[idx] = 0.25;
     idx++;
   }
 
@@ -496,6 +508,7 @@ function buildTreeSystem() {
       varying float vRadial;
       varying float vGather;
       varying float vPulse;
+      varying float vCamDist;
 
       float easeOutCubic(float t) {
         float inv = 1.0 - clamp(t, 0.0, 1.0);
@@ -546,11 +559,13 @@ function buildTreeSystem() {
 
         vec4 mvPosition = modelViewMatrix * vec4(finalPos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
+        vCamDist = -mvPosition.z;
 
-        float twinkle = 0.82 + 0.3 * sin(uTime * 2.4 + aPhase * 3.0);
-        float sizeScale = aSize * twinkle * (1.0 + pulse * 0.85);
-        float atten = 28.0 / max(-mvPosition.z, 1.5);
-        gl_PointSize = clamp(sizeScale * uPixelRatio * atten, 1.5, 42.0);
+        float twinkle = 0.86 + 0.24 * sin(uTime * 2.4 + aPhase * 3.0);
+        float sizeScale = aSize * twinkle * (1.0 + pulse * 0.7);
+        float atten = 23.0 / max(-mvPosition.z, 1.5);
+        float maxPt = (aRole > 0.5 && aRole < 3.5) ? 24.0 : 13.5;
+        gl_PointSize = clamp(sizeScale * uPixelRatio * atten, 1.6, maxPt);
       }
     `,
     fragmentShader: `
@@ -568,41 +583,52 @@ function buildTreeSystem() {
       varying float vRadial;
       varying float vGather;
       varying float vPulse;
+      varying float vCamDist;
 
       void main() {
         vec2 uv = gl_PointCoord - vec2(0.5);
         float d = length(uv);
         if (d > 0.5) discard;
 
-        float core = exp(-d * d * 26.0);
-        float halo = exp(-d * d * 6.5) * 0.55;
-        float alpha = core + halo;
-
+        // Sharpen points progressively as camera zooms close, keep lush glow at normal view
+        float zoomSharp = smoothstep(8.2, 3.2, vCamDist);
+        float sparkle = 0.86 + 0.24 * sin(uTime * 3.1 + vPhase * 5.0);
         vec3 col;
+        float alpha;
+
         if (vRole < 0.5) {
-          vec3 baseCol = mix(uTreeLow, uTreeMid, smoothstep(0.0, 0.72, vHeight));
-          float tipGlow = smoothstep(0.62, 1.0, vRadial) * 0.55 + smoothstep(0.75, 1.0, vHeight) * 0.5;
-          col = mix(baseCol, uTreeTip, clamp(tipGlow, 0.0, 1.0));
-          alpha *= 0.65 + 0.35 * vGather;
-        } else if (vRole < 1.5) {
-          col = uOrnA;
-          alpha *= 1.15;
-        } else if (vRole < 2.5) {
-          col = uOrnB;
-          alpha *= 1.15;
+          float coreK = mix(28.0, 68.0, zoomSharp);
+          float rimK = mix(9.0, 19.0, zoomSharp);
+          float core = exp(-d * d * coreK);
+          float rim = exp(-d * d * rimK) * mix(0.42, 0.22, zoomSharp);
+          float depthShade = 0.72 + 0.28 * vRadial;
+          vec3 baseCol = mix(uTreeLow, uTreeMid, smoothstep(0.0, 0.68, vHeight));
+          float tipGlow = smoothstep(0.60, 1.0, vRadial) * 0.55 + smoothstep(0.74, 1.0, vHeight) * 0.48;
+          col = mix(baseCol, uTreeTip, clamp(tipGlow, 0.0, 1.0)) * depthShade;
+          col = mix(col, vec3(1.0), core * 0.38 + vPulse * 0.55);
+          alpha = (core + rim) * (0.72 + 0.36 * vGather);
         } else if (vRole < 3.5) {
-          col = uOrnC;
-          alpha *= 1.15;
+          vec3 gemCol = vRole < 1.5 ? uOrnA : (vRole < 2.5 ? uOrnB : uOrnC);
+          float spec = exp(-d * d * mix(36.0, 82.0, zoomSharp));
+          float gemBody = smoothstep(0.36, 0.08, d) * 0.62;
+          float rimDiff = (d - 0.22) * 11.0;
+          float gemRim = exp(-(rimDiff * rimDiff)) * 0.24;
+
+          float flareWeight = step(1.05, mod(vPhase, 2.0));
+          float rayH = exp(-abs(uv.y) * 26.0) * exp(-abs(uv.x) * 6.8);
+          float rayV = exp(-abs(uv.x) * 26.0) * exp(-abs(uv.y) * 6.8);
+          float crossFlare = (rayH + rayV) * 0.48 * flareWeight * (0.75 + 0.25 * sin(uTime * 3.6 + vPhase));
+
+          col = mix(gemCol, vec3(1.0), spec * 0.72 + crossFlare * 0.65 + vPulse * 0.45);
+          alpha = (spec + gemBody + gemRim + crossFlare) * (0.45 + 0.65 * vGather);
         } else {
-          col = vec3(0.85, 0.56, 0.28);
-          alpha *= 0.72;
+          float core = exp(-d * d * 36.0);
+          float rim = exp(-d * d * 12.0) * 0.34;
+          col = mix(vec3(0.84, 0.54, 0.26), vec3(1.0, 0.85, 0.65), core * 0.35);
+          alpha = (core + rim) * 0.82;
         }
 
-        // Sparkle & pulse highlight
-        float sparkle = 0.82 + 0.28 * sin(uTime * 3.1 + vPhase * 5.0);
-        col = mix(col, vec3(1.0), core * 0.42 + vPulse * 0.55);
-
-        gl_FragColor = vec4(col * sparkle * (1.0 + vPulse * 0.9), clamp(alpha, 0.0, 1.0));
+        gl_FragColor = vec4(col * sparkle * (1.0 + vPulse * 0.85), clamp(alpha, 0.0, 1.0));
       }
     `
   });
@@ -610,25 +636,29 @@ function buildTreeSystem() {
   return new THREE.Points(geo, mat);
 }
 
-// ---------- 2. Double Spiral Light Ribbon ----------
+// ---------- 2. Double Spiral Beaded String-Light Ribbon ----------
 function buildRibbonSystem() {
   const mobile = isMobileViewport();
-  const count = mobile ? 950 : 1650;
+  const count = mobile ? 1300 : 2200;
   const positions = new Float32Array(count * 3);
   const chaosPos = new Float32Array(count * 3);
   const phases = new Float32Array(count);
   const heightNorms = new Float32Array(count);
+  const isBulb = new Float32Array(count);
 
-  const turns = 4.6;
+  const turns = 4.8;
   for (let i = 0; i < count; i++) {
     const strand = i % 2;
     const h = i / count;
     const y = TREE_BASE_Y + 0.1 + h * (TREE_HEIGHT - 0.15);
-    const radius = (1.0 - h) * (TREE_MAX_RADIUS * 1.04) + 0.08;
+    const radius = (1.0 - h) * (TREE_MAX_RADIUS * 1.03) + 0.08;
     const angle = h * Math.PI * 2 * turns + strand * Math.PI;
 
-    const jitterR = (Math.random() - 0.5) * 0.09;
-    const jitterY = (Math.random() - 0.5) * 0.09;
+    // Alternating crisp LED light beads (every 8th particle) + fine stardust wire
+    const bulb = i % 8 === 0 ? 1.0 : 0.0;
+    const jitterScale = bulb ? 0.015 : 0.048;
+    const jitterR = (Math.random() - 0.5) * jitterScale;
+    const jitterY = (Math.random() - 0.5) * jitterScale;
 
     positions[i * 3] = Math.cos(angle) * (radius + jitterR);
     positions[i * 3 + 1] = y + jitterY;
@@ -639,8 +669,9 @@ function buildRibbonSystem() {
     chaosPos[i * 3 + 1] = c[1];
     chaosPos[i * 3 + 2] = c[2];
 
-    phases[i] = h * 18.0 + Math.random() * 2.0;
+    phases[i] = h * 18.0 + Math.random() * 1.6;
     heightNorms[i] = h;
+    isBulb[i] = bulb;
   }
 
   const geo = new THREE.BufferGeometry();
@@ -648,6 +679,7 @@ function buildRibbonSystem() {
   geo.setAttribute('aChaosPos', new THREE.BufferAttribute(chaosPos, 3));
   geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
   geo.setAttribute('aHeightNorm', new THREE.BufferAttribute(heightNorms, 1));
+  geo.setAttribute('aIsBulb', new THREE.BufferAttribute(isBulb, 1));
 
   const mat = new THREE.ShaderMaterial({
     uniforms: sharedUniforms,
@@ -658,6 +690,7 @@ function buildRibbonSystem() {
       attribute vec3 aChaosPos;
       attribute float aPhase;
       attribute float aHeightNorm;
+      attribute float aIsBulb;
 
       uniform float uTime;
       uniform float uGather;
@@ -665,6 +698,8 @@ function buildRibbonSystem() {
 
       varying float vPhase;
       varying float vGather;
+      varying float vIsBulb;
+      varying float vCamDist;
 
       float easeOutCubic(float t) {
         float inv = 1.0 - clamp(t, 0.0, 1.0);
@@ -673,6 +708,7 @@ function buildRibbonSystem() {
 
       void main() {
         vPhase = aPhase;
+        vIsBulb = aIsBulb;
         float localP = clamp((uGather * 1.45) - aHeightNorm * 0.45, 0.0, 1.0);
         float ease = easeOutCubic(localP);
         vGather = ease;
@@ -680,10 +716,13 @@ function buildRibbonSystem() {
         vec3 pos = mix(aChaosPos, position, ease);
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
+        vCamDist = -mvPosition.z;
 
-        float wave = 0.78 + 0.35 * sin(uTime * 3.4 - aPhase);
-        float atten = 28.0 / max(-mvPosition.z, 1.5);
-        gl_PointSize = clamp(1.35 * wave * uPixelRatio * atten, 1.5, 34.0);
+        float wave = 0.84 + 0.28 * sin(uTime * 3.2 - aPhase);
+        float atten = 23.0 / max(-mvPosition.z, 1.5);
+        float baseSize = aIsBulb > 0.5 ? 1.85 : 1.05;
+        float maxPt = aIsBulb > 0.5 ? 20.0 : 12.0;
+        gl_PointSize = clamp(baseSize * wave * uPixelRatio * atten, 1.5, maxPt);
       }
     `,
     fragmentShader: `
@@ -691,17 +730,26 @@ function buildRibbonSystem() {
       uniform vec3 uRibbon;
       varying float vPhase;
       varying float vGather;
+      varying float vIsBulb;
+      varying float vCamDist;
 
       void main() {
         vec2 uv = gl_PointCoord - vec2(0.5);
         float d = length(uv);
         if (d > 0.5) discard;
 
-        float core = exp(-d * d * 24.0);
-        float halo = exp(-d * d * 5.8) * 0.6;
-        float flow = 0.75 + 0.35 * sin(uTime * 3.8 - vPhase);
-        vec3 col = mix(uRibbon, vec3(1.0), core * 0.55);
-        float alpha = (core + halo) * (0.25 + 0.75 * vGather) * flow;
+        float zoomSharp = smoothstep(8.2, 3.2, vCamDist);
+        float core = exp(-d * d * mix(30.0, 68.0, zoomSharp));
+        float rim = exp(-d * d * mix(9.0, 18.0, zoomSharp)) * mix(0.45, 0.25, zoomSharp);
+        float flare = 0.0;
+        if (vIsBulb > 0.5) {
+          float rx = exp(-abs(uv.y) * 24.0) * exp(-abs(uv.x) * 7.0);
+          float ry = exp(-abs(uv.x) * 24.0) * exp(-abs(uv.y) * 7.0);
+          flare = (rx + ry) * 0.42;
+        }
+        float flow = 0.82 + 0.28 * sin(uTime * 3.6 - vPhase);
+        vec3 col = mix(uRibbon, vec3(1.0), core * 0.62 + flare * 0.65);
+        float alpha = (core + rim + flare) * (0.35 + 0.72 * vGather) * flow;
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
       }
     `
@@ -710,21 +758,21 @@ function buildRibbonSystem() {
   return new THREE.Points(geo, mat);
 }
 
-// ---------- 3. Crown 3D Particle Star ----------
+// ---------- 3. Crown 3D Faceted Crystal Star ----------
 function buildCrownStar() {
-  const count = 380;
+  const count = 680;
   const positions = new Float32Array(count * 3);
   const phases = new Float32Array(count);
   const sizes = new Float32Array(count);
 
   const starY = TREE_BASE_Y + TREE_HEIGHT + 0.28;
-  const outerR = 0.46;
-  const innerR = 0.19;
+  const outerR = 0.45;
+  const innerR = 0.18;
 
   for (let i = 0; i < count; i++) {
     let x, y, z;
-    if (i < 240) {
-      // 5-pointed star outline + interior fill
+    if (i < 340) {
+      // Crisp 5-pointed star wireframe edges (front & back faceted shell)
       const pointIdx = i % 10;
       const nextIdx = (pointIdx + 1) % 10;
       const a0 = (pointIdx * Math.PI) / 5 + Math.PI / 2;
@@ -733,24 +781,34 @@ function buildCrownStar() {
       const r1 = nextIdx % 2 === 0 ? outerR : innerR;
 
       const t = Math.random();
-      const fill = 0.35 + 0.65 * Math.sqrt(Math.random());
-      x = (Math.cos(a0) * r0 * (1 - t) + Math.cos(a1) * r1 * t) * fill;
-      y = (Math.sin(a0) * r0 * (1 - t) + Math.sin(a1) * r1 * t) * fill;
-      z = (Math.random() - 0.5) * 0.14 * (1.15 - fill * 0.6);
+      const layer = i % 2 === 0 ? 1.0 : 0.72;
+      x = (Math.cos(a0) * r0 * (1 - t) + Math.cos(a1) * r1 * t) * layer + (Math.random() - 0.5) * 0.008;
+      y = (Math.sin(a0) * r0 * (1 - t) + Math.sin(a1) * r1 * t) * layer + (Math.random() - 0.5) * 0.008;
+      z = (Math.random() - 0.5) * 0.04;
+    } else if (i < 520) {
+      // Inner crystalline facet ridges from center apex (+/- z) to all 10 vertices
+      const pointIdx = i % 10;
+      const ang = (pointIdx * Math.PI) / 5 + Math.PI / 2;
+      const rVertex = pointIdx % 2 === 0 ? outerR : innerR;
+      const t = Math.random();
+      const apexZ = i % 2 === 0 ? 0.095 : -0.095;
+      x = Math.cos(ang) * rVertex * t;
+      y = Math.sin(ang) * rVertex * t;
+      z = apexZ * (1 - t);
     } else {
-      // Radiant halo + vertical sparkle rays
+      // Fine diamond core flare & dust
       const angle = Math.random() * Math.PI * 2;
-      const r = Math.random() * 0.55;
+      const r = Math.pow(Math.random(), 1.3) * 0.36;
       x = Math.cos(angle) * r;
       y = Math.sin(angle) * r;
-      z = (Math.random() - 0.5) * 0.3;
+      z = (Math.random() - 0.5) * 0.14;
     }
 
     positions[i * 3] = x;
     positions[i * 3 + 1] = y + starY;
     positions[i * 3 + 2] = z;
     phases[i] = Math.random() * Math.PI * 2;
-    sizes[i] = i < 240 ? 1.55 + Math.random() * 1.1 : 1.1 + Math.random() * 1.4;
+    sizes[i] = i < 520 ? 1.08 + Math.random() * 0.52 : 0.85 + Math.random() * 0.65;
   }
 
   const geo = new THREE.BufferGeometry();
@@ -773,6 +831,7 @@ function buildCrownStar() {
 
       varying float vShow;
       varying float vPhase;
+      varying float vCamDist;
 
       void main() {
         vPhase = aPhase;
@@ -783,18 +842,19 @@ function buildCrownStar() {
         vec3 local = position - center;
 
         // Gentle crown rotation
-        float ang = uTime * 0.65;
+        float ang = uTime * 0.55;
         float c = cos(ang);
         float s = sin(ang);
         vec3 rot = vec3(local.x * c - local.z * s, local.y, local.x * s + local.z * c);
 
-        float scale = 0.15 + 0.85 * show + 0.06 * sin(uTime * 2.5);
+        float scale = 0.15 + 0.85 * show + 0.04 * sin(uTime * 2.5);
         vec3 pos = center + rot * scale;
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        float atten = 28.0 / max(-mvPosition.z, 1.5);
-        gl_PointSize = clamp(aSize * uPixelRatio * atten * (0.3 + 0.7 * show), 1.0, 40.0);
+        vCamDist = -mvPosition.z;
+        float atten = 23.0 / max(-mvPosition.z, 1.5);
+        gl_PointSize = clamp(aSize * uPixelRatio * atten * (0.3 + 0.7 * show), 1.5, 16.0);
       }
     `,
     fragmentShader: `
@@ -802,17 +862,19 @@ function buildCrownStar() {
       uniform vec3 uStar;
       varying float vShow;
       varying float vPhase;
+      varying float vCamDist;
 
       void main() {
         vec2 uv = gl_PointCoord - vec2(0.5);
         float d = length(uv);
         if (d > 0.5) discard;
 
-        float core = exp(-d * d * 24.0);
-        float halo = exp(-d * d * 5.2) * 0.68;
-        float pulse = 0.82 + 0.25 * sin(uTime * 3.5 + vPhase);
-        vec3 col = mix(uStar, vec3(1.0), core * 0.65);
-        gl_FragColor = vec4(col * pulse, clamp((core + halo) * vShow, 0.0, 1.0));
+        float zoomSharp = smoothstep(8.2, 3.2, vCamDist);
+        float core = exp(-d * d * mix(30.0, 64.0, zoomSharp));
+        float rim = exp(-d * d * mix(9.0, 17.0, zoomSharp)) * mix(0.48, 0.25, zoomSharp);
+        float pulse = 0.86 + 0.22 * sin(uTime * 3.5 + vPhase);
+        vec3 col = mix(uStar, vec3(1.0), core * 0.72);
+        gl_FragColor = vec4(col * pulse, clamp((core + rim) * vShow, 0.0, 1.0));
       }
     `
   });
@@ -862,9 +924,9 @@ function buildFloorRings() {
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        float atten = 24.0 / max(-mvPosition.z, 1.5);
-        gl_PointSize = clamp(1.1 * uPixelRatio * atten, 1.0, 20.0);
-        vAlpha = (0.18 + 0.55 * smoothstep(0.15, 0.9, uGather)) * (0.65 + 0.35 * sin(uTime * 2.0 + aPhase * 2.0));
+        float atten = 22.0 / max(-mvPosition.z, 1.5);
+        gl_PointSize = clamp(0.95 * uPixelRatio * atten, 1.4, 12.0);
+        vAlpha = (0.22 + 0.58 * smoothstep(0.15, 0.9, uGather)) * (0.65 + 0.35 * sin(uTime * 2.0 + aPhase * 2.0));
       }
     `,
     fragmentShader: `
@@ -874,7 +936,7 @@ function buildFloorRings() {
         vec2 uv = gl_PointCoord - vec2(0.5);
         float d = length(uv);
         if (d > 0.5) discard;
-        float alpha = exp(-d * d * 12.0) * vAlpha;
+        float alpha = exp(-d * d * 16.0) * vAlpha;
         gl_FragColor = vec4(uRing, clamp(alpha, 0.0, 1.0));
       }
     `
@@ -1160,6 +1222,15 @@ scene.add(ribbonSystem);
 scene.add(crownStar);
 scene.add(burstPoints);
 
+const fireworkShow = new FireworkShowManager(scene, sharedUniforms, (origin, shellType) => {
+  // Tree resonates with a luminous pulse wave as each aerial firework shell detonates
+  sharedUniforms.uPulseTime.value = sharedUniforms.uTime.value;
+  sharedUniforms.uPulseOrigin.value.copy(origin);
+  if (!userMutedAudio) {
+    audio.playFireworkBurst(shellType);
+  }
+});
+
 // ---------- Interaction & Raycast Tap Detection ----------
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
@@ -1301,6 +1372,159 @@ btnMusic.addEventListener('click', async () => {
   userMutedAudio = !playing;
   updateMusicUi(playing);
 });
+
+function orbitBy(dTheta, dPhi) {
+  const offset = camera.position.clone().sub(controls.target);
+  const r = offset.length();
+  const theta = Math.atan2(offset.x, offset.z) + dTheta;
+  const rawPhi = Math.acos(THREE.MathUtils.clamp(offset.y / Math.max(r, 0.001), -1, 1)) + dPhi;
+  const phi = THREE.MathUtils.clamp(rawPhi, controls.minPolarAngle, controls.maxPolarAngle);
+  offset.x = r * Math.sin(phi) * Math.sin(theta);
+  offset.y = r * Math.cos(phi);
+  offset.z = r * Math.sin(phi) * Math.cos(theta);
+  camera.position.copy(controls.target).add(offset);
+}
+
+function zoomBy(scaleFactor) {
+  const offset = camera.position.clone().sub(controls.target);
+  const nextLen = THREE.MathUtils.clamp(
+    offset.length() * scaleFactor,
+    controls.minDistance,
+    controls.maxDistance
+  );
+  offset.setLength(nextLen);
+  camera.position.copy(controls.target).add(offset);
+}
+
+let prologueCompleted = false;
+let legendHideTimer = null;
+let legendAutoShown = false;
+
+function showGestureLegend(autoFadeMs = 0) {
+  if (!gestureLegend || !btnGestureHelp) return;
+  if (legendHideTimer) {
+    clearTimeout(legendHideTimer);
+    legendHideTimer = null;
+  }
+  gestureLegend.hidden = false;
+  document.body.classList.add('has-gesture-legend');
+  btnGestureHelp.setAttribute('aria-expanded', 'true');
+  window.requestAnimationFrame(() => {
+    gestureLegend.classList.add('is-visible');
+  });
+
+  if (autoFadeMs > 0) {
+    legendHideTimer = window.setTimeout(() => {
+      hideGestureLegend();
+    }, autoFadeMs);
+  }
+}
+
+function hideGestureLegend() {
+  if (!gestureLegend || !btnGestureHelp) return;
+  if (legendHideTimer) {
+    clearTimeout(legendHideTimer);
+    legendHideTimer = null;
+  }
+  gestureLegend.classList.remove('is-visible');
+  btnGestureHelp.setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('has-gesture-legend');
+  window.setTimeout(() => {
+    if (!gestureLegend.classList.contains('is-visible')) {
+      gestureLegend.hidden = true;
+    }
+  }, 560);
+}
+
+if (btnGestureHelp) {
+  btnGestureHelp.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isVisible = gestureLegend && gestureLegend.classList.contains('is-visible');
+    if (isVisible) hideGestureLegend();
+    else showGestureLegend(0);
+  });
+}
+
+const gesture = new AirGestureController({
+  onStatus: (state, text) => {
+    if (state === 'off') {
+      legendAutoShown = false;
+      hideGestureLegend();
+      document.body.classList.remove('has-gesture');
+      if (gestureHud) gestureHud.hidden = true;
+      if (btnGesture) {
+        btnGesture.setAttribute('aria-pressed', 'false');
+        btnGesture.classList.remove('is-active');
+      }
+      if (gestureLabel) gestureLabel.textContent = '手势';
+      return;
+    }
+
+    document.body.classList.add('has-gesture');
+    if (gestureHud) gestureHud.hidden = false;
+    if (gesturePill) gesturePill.textContent = text;
+    if (gestureLabel) {
+      gestureLabel.textContent = state === 'loading' ? '加载中' : '手势开';
+    }
+    if (btnGesture) {
+      btnGesture.setAttribute('aria-pressed', String(state !== 'loading'));
+      btnGesture.classList.toggle('is-active', state !== 'loading');
+    }
+
+    if (state === 'ready' && !legendAutoShown) {
+      legendAutoShown = true;
+      showGestureLegend(6200);
+    }
+  },
+  onOrbit: (dTheta, dPhi) => {
+    userTookCameraControl = true;
+    cameraChoreoActive = false;
+    orbitBy(dTheta, dPhi);
+  },
+  onZoom: (scaleFactor) => {
+    userTookCameraControl = true;
+    cameraChoreoActive = false;
+    zoomBy(scaleFactor);
+  },
+  onGatherChange: (nextTarget, pulse) => {
+    prologueCompleted = true;
+    gatherTarget = nextTarget;
+    if (pulse) {
+      triggerBurst(new THREE.Vector3(0, 0.4, 0));
+      audio.playSparkleChime();
+    }
+  },
+  onFirework: () => {
+    fireworkShow.launchShow(THEMES[currentCard.theme] || THEMES.gold);
+  }
+});
+
+if (btnGesture) {
+  btnGesture.addEventListener('click', async () => {
+    if (gesture.active || gesture.loading) {
+      gesture.disable();
+      gatherTarget = 1;
+      controls.autoRotate = true;
+      showToast('已关闭隔空手势');
+      return;
+    }
+
+    try {
+      controls.autoRotate = false;
+      await gesture.enable();
+    } catch (err) {
+      gesture.disable();
+      controls.autoRotate = true;
+      const msg =
+        err && err.name === 'NotAllowedError'
+          ? '未获得摄像头权限，请在浏览器设置中允许使用摄像头'
+          : err && err.name === 'NotFoundError'
+            ? '未检测到可用摄像头设备'
+            : (err && err.message) || '摄像头或手势模型启动失败';
+      showToast(msg);
+    }
+  });
+}
 
 btnTheme.addEventListener('click', () => {
   const idx = THEME_ORDER.indexOf(currentCard.theme);
@@ -1520,6 +1744,11 @@ customForm.addEventListener('submit', async (e) => {
 // Handle visibility changes cleanly on mobile / WeChat
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    if (gesture.active) {
+      gesture.disable();
+      gatherTarget = 1;
+      controls.autoRotate = true;
+    }
     wasPlayingBeforeHide = audio.isPlaying || audio.isInPrologue;
     if (wasPlayingBeforeHide) {
       audio.stop();
@@ -1578,10 +1807,16 @@ function animate(now) {
   if (isRevealed && revealStartPerf > 0) {
     const elapsedSec = (now - revealStartPerf) / 1000;
 
-    // 1. Slow meditative particle assembly over 5.5s with Apple-like easing
-    if (gatherProgress < gatherTarget) {
+    // 1. Slow meditative particle assembly over 5.5s, then smooth bidirectional gesture control
+    if (!prologueCompleted && !gesture.active) {
       const rawT = Math.min(1, elapsedSec / GATHER_DURATION_SEC);
       gatherProgress = 0.45 * easeOutQuart(rawT) + 0.55 * easeInOutSine(rawT);
+      sharedUniforms.uGather.value = gatherProgress;
+      if (rawT >= 1) {
+        prologueCompleted = true;
+      }
+    } else if (Math.abs(gatherProgress - gatherTarget) > 0.001) {
+      gatherProgress += (gatherTarget - gatherProgress) * Math.min(1, dt * 3.2);
       sharedUniforms.uGather.value = gatherProgress;
     }
 
@@ -1617,6 +1852,9 @@ function animate(now) {
 
   lerpSceneColors(dt);
   updateBurst(dt);
+  fireworkShow.update(dt, () => {
+    if (!userMutedAudio) audio.playFireworkLaunch();
+  });
   controls.update();
   renderer.render(scene, camera);
 }

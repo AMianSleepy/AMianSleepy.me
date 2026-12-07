@@ -679,6 +679,118 @@ body {
   color: #111;
 }
 
+/* Headless Air Gesture HUD (Status pill + ? button + auto-fading legend) */
+.gesture-hud {
+  position: fixed;
+  top: max(54px, calc(env(safe-area-inset-top) + 46px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  max-width: calc(100vw - 24px);
+}
+
+.gesture-hud[hidden] {
+  display: none;
+}
+
+.gesture-status-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gesture-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-soft);
+  background: rgba(10, 16, 32, 0.62);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: rgba(248, 250, 252, 0.94);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 0 18px var(--accent-soft);
+}
+
+.gesture-help-btn {
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(10, 16, 32, 0.62);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(248, 250, 252, 0.8);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.gesture-help-btn:hover,
+.gesture-help-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: scale(1.06);
+}
+
+.gesture-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(9, 14, 28, 0.56);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  color: rgba(241, 245, 249, 0.84);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gesture-legend[hidden] {
+  display: none;
+}
+
+.gesture-legend.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.legend-sep {
+  opacity: 0.35;
+}
+
+body.has-gesture .audio-hint-pill {
+  top: max(96px, calc(env(safe-area-inset-top) + 88px));
+}
+
+body.has-gesture-legend .audio-hint-pill {
+  top: max(132px, calc(env(safe-area-inset-top) + 124px));
+}
+
 /* Subtle Audio Unlock Hint Pill */
 .audio-hint-pill {
   position: fixed;

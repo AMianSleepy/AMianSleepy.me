@@ -51,6 +51,16 @@
         <span class="theme-hint" aria-hidden="true">· 换色</span>
       </button>
 
+      <button type="button" class="pill-btn" id="btn-gesture" aria-pressed="false" title="开启摄像头隔空手势控制">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"></path>
+          <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v6"></path>
+          <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"></path>
+          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"></path>
+        </svg>
+        <span class="btn-label" id="gesture-label">手势</span>
+      </button>
+
       <button type="button" class="pill-btn accent-pill" id="btn-customize" title="定制专属贺卡发给朋友">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 20h9"></path>
@@ -144,6 +154,25 @@
           <a class="action-btn primary" id="btn-test-new-tab" href="./" target="_blank" rel="noopener noreferrer">新窗口打开测试</a>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Headless Air Gesture HUD (Status pill + ? toggle + auto-fading legend) -->
+  <div class="gesture-hud" id="gesture-hud" hidden>
+    <div class="gesture-status-row">
+      <div class="gesture-pill" id="gesture-pill" role="status" aria-live="polite"></div>
+      <button type="button" class="gesture-help-btn" id="btn-gesture-help" aria-expanded="false" title="查看或隐藏手势说明">?</button>
+    </div>
+    <div class="gesture-legend" id="gesture-legend" hidden>
+      <span>👋 旋转</span>
+      <span class="legend-sep">·</span>
+      <span>🖐 散开</span>
+      <span class="legend-sep">·</span>
+      <span>✊ 聚树</span>
+      <span class="legend-sep">·</span>
+      <span>🤏 缩放</span>
+      <span class="legend-sep">·</span>
+      <span>✌️ 礼花彩蛋</span>
     </div>
   </div>
 

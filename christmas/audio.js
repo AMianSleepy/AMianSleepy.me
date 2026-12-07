@@ -305,4 +305,85 @@ export class ChristmasAudio {
     this.playMusicBoxNote(base, ctx.currentTime, 0.45, 0.085);
     this.playMusicBoxNote(base * 1.25, ctx.currentTime + 0.07, 0.4, 0.06);
   }
+
+  getNoiseBuffer(durationSec = 1.0) {
+    if (!this.ctx) return null;
+    const len = Math.floor(this.ctx.sampleRate * durationSec);
+    const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
+  playFireworkLaunch() {
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.getNoiseBuffer(0.5);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 3.5;
+    filter.frequency.setValueAtTime(520, now);
+    filter.frequency.exponentialRampToValueAtTime(2100, now + 0.42);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.055, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.45);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.48);
+  }
+
+  playFireworkBurst(shellType = 'chrysanthemum') {
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+
+    // 1. Warm sub-bass thump
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(115, now);
+    sub.frequency.exponentialRampToValueAtTime(36, now + 0.28);
+    subGain.gain.setValueAtTime(0.16, now);
+    subGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.36);
+
+    // 2. Crisp aerial crackle burst (filtered noise)
+    const dur = shellType === 'willow' ? 0.95 : 0.65;
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer(dur);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(shellType === 'ring' ? 2400 : 1750, now);
+    hp.Q.value = 0.9;
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.14, now);
+    nGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    noise.connect(hp);
+    hp.connect(nGain);
+    nGain.connect(this.masterGain);
+    nGain.connect(this.delayNode);
+    noise.start(now);
+    noise.stop(now + dur + 0.05);
+
+    // 3. Shimmering high celestial chimes
+    const notes = [NOTE_FREQ.B5, NOTE_FREQ.D6, NOTE_FREQ.E6, NOTE_FREQ.G6];
+    const baseNote = notes[Math.floor(Math.random() * notes.length)];
+    this.playMusicBoxNote(baseNote, now + 0.04, 0.85, 0.075);
+    this.playMusicBoxNote(baseNote * 1.5, now + 0.12, 0.7, 0.045);
+  }
 }
