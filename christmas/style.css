@@ -722,6 +722,19 @@ body {
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 0 18px var(--accent-soft);
 }
 
+.gesture-hud.is-error .gesture-status-row {
+  width: 100%;
+  justify-content: center;
+}
+
+.gesture-hud.is-error .gesture-pill,
+.gesture-hud.is-loading .gesture-pill {
+  max-width: calc(100vw - 56px);
+  white-space: normal;
+  line-height: 1.45;
+  text-align: center;
+}
+
 .gesture-help-btn {
   pointer-events: auto;
   width: 24px;

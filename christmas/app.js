@@ -1,7 +1,12 @@
 import * as THREE from './vendor/three-bundle.js';
 import { OrbitControls } from './vendor/three-bundle.js';
 import { ChristmasAudio } from './audio.js';
-import { AirGestureController } from './gesture.js';
+import {
+  AirGestureController,
+  GESTURE_MODEL_HINT_DELAY_MS,
+  MOBILE_VIEWPORT_WIDTH,
+  getGestureEnvironmentError
+} from './gesture.js';
 import { FireworkShowManager } from './fireworks.js';
 
 const THEMES = {
@@ -57,6 +62,9 @@ const DEFAULT_CARD = {
   theme: 'gold'
 };
 
+const TOAST_DURATION_MS = 5000;
+const MODEL_LOADING_HINT_SUFFIX = '正在下载手势模型（约 22MB），请稍候';
+
 // DOM References
 const canvas = document.getElementById('scene-canvas');
 const artDock = document.getElementById('art-dock');
@@ -100,6 +108,7 @@ const audio = new ChristmasAudio();
 
 let currentCard = { ...DEFAULT_CARD };
 let toastTimer = null;
+let gestureModelHintTimer = null;
 let isRevealed = false;
 let gatherProgress = 0; // 0 = swirling chaos, 1 = assembled tree
 let gatherTarget = 0;
@@ -123,7 +132,32 @@ function showToast(text) {
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     toastEl.classList.remove('is-visible');
-  }, 2400);
+  }, TOAST_DURATION_MS);
+}
+
+function clearGestureModelHintTimer() {
+  if (gestureModelHintTimer) {
+    clearTimeout(gestureModelHintTimer);
+    gestureModelHintTimer = null;
+  }
+}
+
+function showGestureError(text) {
+  clearGestureModelHintTimer();
+  document.body.classList.add('has-gesture');
+  if (gestureHud) {
+    gestureHud.hidden = false;
+    gestureHud.classList.remove('is-loading');
+    gestureHud.classList.add('is-error');
+  }
+  if (gesturePill) gesturePill.textContent = text;
+  if (gestureLabel) gestureLabel.textContent = '手势';
+  if (btnGesture) {
+    btnGesture.disabled = false;
+    btnGesture.setAttribute('aria-pressed', 'false');
+    btnGesture.setAttribute('aria-busy', 'false');
+    btnGesture.classList.remove('is-active');
+  }
 }
 
 function loadParamsFromUrl() {
@@ -214,7 +248,7 @@ const initialView = getViewportSize();
 let lastViewportW = initialView.w;
 let lastViewportH = initialView.h;
 
-const isMobileViewport = () => getViewportSize().w < 768;
+const isMobileViewport = () => getViewportSize().w < MOBILE_VIEWPORT_WIDTH;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(initialView.w, initialView.h, false);
 
@@ -1448,26 +1482,54 @@ if (btnGestureHelp) {
 const gesture = new AirGestureController({
   onStatus: (state, text) => {
     if (state === 'off') {
+      clearGestureModelHintTimer();
       legendAutoShown = false;
       hideGestureLegend();
       document.body.classList.remove('has-gesture');
-      if (gestureHud) gestureHud.hidden = true;
+      if (gestureHud) {
+        gestureHud.hidden = true;
+        gestureHud.classList.remove('is-loading');
+        gestureHud.classList.remove('is-error');
+      }
       if (btnGesture) {
+        btnGesture.disabled = false;
         btnGesture.setAttribute('aria-pressed', 'false');
+        btnGesture.setAttribute('aria-busy', 'false');
         btnGesture.classList.remove('is-active');
       }
       if (gestureLabel) gestureLabel.textContent = '手势';
       return;
     }
 
+    if (state === 'error') {
+      legendAutoShown = false;
+      hideGestureLegend();
+      showGestureError(text);
+      return;
+    }
+
     document.body.classList.add('has-gesture');
-    if (gestureHud) gestureHud.hidden = false;
+    if (gestureHud) {
+      gestureHud.hidden = false;
+      gestureHud.classList.remove('is-error');
+      gestureHud.classList.toggle('is-loading', state === 'loading');
+    }
     if (gesturePill) gesturePill.textContent = text;
+    clearGestureModelHintTimer();
+    if (state === 'loading' && text.includes('模型')) {
+      gestureModelHintTimer = window.setTimeout(() => {
+        if (gesture.loading && gesturePill) {
+          gesturePill.textContent = `${text} ${MODEL_LOADING_HINT_SUFFIX}`;
+        }
+      }, GESTURE_MODEL_HINT_DELAY_MS);
+    }
     if (gestureLabel) {
-      gestureLabel.textContent = state === 'loading' ? '加载中' : '手势开';
+      gestureLabel.textContent = state === 'loading' ? '加载中…' : '手势开';
     }
     if (btnGesture) {
+      btnGesture.disabled = state === 'loading';
       btnGesture.setAttribute('aria-pressed', String(state !== 'loading'));
+      btnGesture.setAttribute('aria-busy', String(state === 'loading'));
       btnGesture.classList.toggle('is-active', state !== 'loading');
     }
 
@@ -1495,7 +1557,7 @@ const gesture = new AirGestureController({
     }
   },
   onFirework: () => {
-    fireworkShow.launchShow(THEMES[currentCard.theme] || THEMES.gold);
+    fireworkShow.launchVictoryShow(THEMES[currentCard.theme] || THEMES.gold);
   }
 });
 
@@ -1509,19 +1571,28 @@ if (btnGesture) {
       return;
     }
 
+    const environmentError = getGestureEnvironmentError();
+    if (environmentError) {
+      showGestureError(environmentError.message);
+      showToast(environmentError.message);
+      return;
+    }
+
+    clearGestureModelHintTimer();
+    if (gestureHud) {
+      gestureHud.classList.remove('is-error');
+      gestureHud.hidden = true;
+    }
+    document.body.classList.remove('has-gesture');
+
     try {
       controls.autoRotate = false;
       await gesture.enable();
     } catch (err) {
-      gesture.disable();
       controls.autoRotate = true;
-      const msg =
-        err && err.name === 'NotAllowedError'
-          ? '未获得摄像头权限，请在浏览器设置中允许使用摄像头'
-          : err && err.name === 'NotFoundError'
-            ? '未检测到可用摄像头设备'
-            : (err && err.message) || '摄像头或手势模型启动失败';
-      showToast(msg);
+      const message = (err && err.message) || '摄像头手势启动失败，请重试';
+      showGestureError(message);
+      showToast(message);
     }
   });
 }
@@ -1744,7 +1815,7 @@ customForm.addEventListener('submit', async (e) => {
 // Handle visibility changes cleanly on mobile / WeChat
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (gesture.active) {
+    if (gesture.active || gesture.loading) {
       gesture.disable();
       gatherTarget = 1;
       controls.autoRotate = true;

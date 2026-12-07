@@ -5,6 +5,99 @@ function dist2D(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+export const GESTURE_MODEL_HINT_DELAY_MS = 3000;
+export const MOBILE_VIEWPORT_WIDTH = 768;
+
+const GESTURE_OPERATION_TIMEOUT_MS = 15000;
+const LANDMARKER_INITIALIZATION_TIMEOUT_MS = 30000;
+
+function createGestureError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function stopMediaStream(stream) {
+  if (stream && typeof stream.getTracks === 'function') {
+    stream.getTracks().forEach((track) => track.stop());
+  }
+}
+
+function closeLandmarker(landmarker) {
+  if (landmarker && typeof landmarker.close === 'function') {
+    landmarker.close();
+  }
+}
+
+function withTimeout(operation, timeoutMs, code, message, onLateValue) {
+  let timedOut = false;
+  let timeoutId;
+  const operationPromise = Promise.resolve().then(operation);
+
+  operationPromise.then(
+    (value) => {
+      if (timedOut && onLateValue) onLateValue(value);
+    },
+    () => {}
+  );
+
+  const timeoutPromise = new Promise((resolve, reject) => {
+    timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      reject(createGestureError(code, message));
+    }, timeoutMs);
+  });
+
+  return Promise.race([operationPromise, timeoutPromise]).finally(() => {
+    window.clearTimeout(timeoutId);
+  });
+}
+
+export function getGestureEnvironmentError() {
+  if (!window.isSecureContext) {
+    return createGestureError(
+      'INSECURE_CONTEXT',
+      '当前页面不是 HTTPS 安全连接，摄像头手势需要通过 HTTPS 打开'
+    );
+  }
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    return createGestureError(
+      'UNSUPPORTED_CAMERA',
+      '当前浏览器不支持摄像头手势，请用 Chrome 打开本页'
+    );
+  }
+  return null;
+}
+
+function getGestureErrorMessage(error) {
+  const reason = error || {};
+  if (reason.code === 'UNSUPPORTED_CAMERA') {
+    return '当前浏览器不支持摄像头手势，请用 Chrome 打开本页';
+  }
+  if (reason.code === 'INSECURE_CONTEXT') {
+    return '当前页面不是 HTTPS 安全连接，摄像头手势需要通过 HTTPS 打开';
+  }
+  if (reason.code === 'CAMERA_TIMEOUT') {
+    return '等待摄像头响应超时，请检查摄像头权限后重试';
+  }
+  if (reason.code === 'MODEL_TIMEOUT') {
+    return '手势模型加载超时，请检查网络后重试';
+  }
+  if (reason.name === 'NotAllowedError' || reason.name === 'SecurityError') {
+    return '摄像头权限被拒绝，请在浏览器设置中允许摄像头后重试';
+  }
+  if (reason.name === 'NotFoundError' || reason.name === 'DevicesNotFoundError') {
+    return '未检测到可用摄像头设备';
+  }
+  if (reason.name === 'NotReadableError' || reason.name === 'TrackStartError') {
+    return '摄像头当前不可用，请关闭占用摄像头的应用后重试';
+  }
+  if (reason.code === 'MODEL_LOAD_FAILED') {
+    return '本地手势模型加载失败，请刷新页面后重试';
+  }
+  return reason.message || '摄像头手势启动失败，请重试';
+}
+
 export class AirGestureController {
   constructor(callbacks) {
     this.callbacks = callbacks;
@@ -15,6 +108,7 @@ export class AirGestureController {
     this.video = null;
     this.rafId = 0;
     this.lastVideoTime = -1;
+    this.enableAttemptId = 0;
 
     // Smoothed tracking state
     this.smoothPalmX = null;
@@ -33,78 +127,139 @@ export class AirGestureController {
   async ensureLandmarker() {
     if (this.landmarker) return this.landmarker;
 
-    const vision = await import('./vendor/mediapipe/vision_bundle.mjs');
-    const fileset = await vision.FilesetResolver.forVisionTasks('./vendor/mediapipe/wasm');
+    const initialization = async () => {
+      const vision = await import('./vendor/mediapipe/vision_bundle.mjs');
+      const fileset = await vision.FilesetResolver.forVisionTasks('./vendor/mediapipe/wasm');
+      const baseOpts = { modelAssetPath: './vendor/mediapipe/hand_landmarker.task' };
+      const createWithDelegate = (delegate) =>
+        withTimeout(
+          () =>
+            vision.HandLandmarker.createFromOptions(fileset, {
+              baseOptions: { ...baseOpts, delegate },
+              runningMode: 'VIDEO',
+              numHands: 1,
+              minHandDetectionConfidence: 0.55,
+              minHandPresenceConfidence: 0.55,
+              minTrackingConfidence: 0.55
+            }),
+          GESTURE_OPERATION_TIMEOUT_MS,
+          'MODEL_TIMEOUT',
+          '单次手势模型创建超时',
+          closeLandmarker
+        );
 
-    const baseOpts = { modelAssetPath: './vendor/mediapipe/hand_landmarker.task' };
+      const preferCpu =
+        /Android|Mobile/i.test(navigator.userAgent || '') ||
+        window.innerWidth < MOBILE_VIEWPORT_WIDTH;
+
+      if (preferCpu) return createWithDelegate('CPU');
+      try {
+        return await createWithDelegate('GPU');
+      } catch {
+        return createWithDelegate('CPU');
+      }
+    };
+
     try {
-      this.landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
-        baseOptions: { ...baseOpts, delegate: 'GPU' },
-        runningMode: 'VIDEO',
-        numHands: 1,
-        minHandDetectionConfidence: 0.55,
-        minHandPresenceConfidence: 0.55,
-        minTrackingConfidence: 0.55
-      });
-    } catch {
-      this.landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
-        baseOptions: { ...baseOpts, delegate: 'CPU' },
-        runningMode: 'VIDEO',
-        numHands: 1,
-        minHandDetectionConfidence: 0.55,
-        minHandPresenceConfidence: 0.55,
-        minTrackingConfidence: 0.55
-      });
+      this.landmarker = await withTimeout(
+        initialization,
+        LANDMARKER_INITIALIZATION_TIMEOUT_MS,
+        'MODEL_TIMEOUT',
+        '手势模型整体初始化超时',
+        closeLandmarker
+      );
+    } catch (error) {
+      if (error && error.code === 'MODEL_TIMEOUT') throw error;
+      throw createGestureError('MODEL_LOAD_FAILED', (error && error.message) || '模型资源不可用');
     }
     return this.landmarker;
   }
 
   async enable() {
     if (this.active || this.loading) return this.active;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('当前环境不支持摄像头访问（需在 HTTPS 或 localhost 下运行）');
+    const environmentError = getGestureEnvironmentError();
+    if (environmentError) {
+      this.callbacks.onStatus?.('error', environmentError.message);
+      throw environmentError;
     }
 
+    const attemptId = ++this.enableAttemptId;
     this.loading = true;
-    this.callbacks.onStatus?.('loading', '正在请求摄像头与手势模型...');
+    this.callbacks.onStatus?.('loading', '正在请求摄像头权限...');
 
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'user',
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          frameRate: { ideal: 24, max: 30 }
-        },
-        audio: false
-      });
+      const initialization = async () => {
+        const stream = await withTimeout(
+          () =>
+            navigator.mediaDevices.getUserMedia({
+              video: {
+                facingMode: 'user',
+                width: { ideal: 640 },
+                height: { ideal: 480 },
+                frameRate: { ideal: 24, max: 30 }
+              },
+              audio: false
+            }),
+          GESTURE_OPERATION_TIMEOUT_MS,
+          'CAMERA_TIMEOUT',
+          '摄像头请求超时',
+          stopMediaStream
+        );
+        if (attemptId !== this.enableAttemptId) {
+          stopMediaStream(stream);
+          return false;
+        }
+        this.stream = stream;
 
-      this.callbacks.onStatus?.('loading', '正在加载本地手势模型...');
-      await this.ensureLandmarker();
+        this.callbacks.onStatus?.('loading', '正在加载本地手势模型...');
+        await this.ensureLandmarker();
+        if (attemptId !== this.enableAttemptId) return false;
 
-      const video = document.createElement('video');
-      video.setAttribute('playsinline', '');
-      video.setAttribute('autoplay', '');
-      video.muted = true;
-      video.playsInline = true;
-      video.srcObject = this.stream;
-      // Offscreen but actively decoded by mobile browsers (avoid display:none)
-      video.style.cssText =
-        'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
-      document.body.appendChild(video);
-      await video.play();
+        const video = document.createElement('video');
+        video.setAttribute('playsinline', '');
+        video.setAttribute('autoplay', '');
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = this.stream;
+        video.style.cssText =
+          'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
+        document.body.appendChild(video);
+        this.video = video;
+        await video.play();
 
-      this.video = video;
-      this.active = true;
-      this.loading = false;
-      this.resetTrackingState();
-      this.callbacks.onStatus?.('ready', '👋 请将单手放入镜头前');
-      this.loop();
+        if (attemptId !== this.enableAttemptId) {
+          this.cleanupStream();
+          return false;
+        }
+        this.active = true;
+        this.loading = false;
+        this.resetTrackingState();
+        this.callbacks.onStatus?.('ready', '👋 请将单手放入镜头前');
+        this.loop();
+        return true;
+      };
+
+      const enabled = await withTimeout(
+        initialization,
+        LANDMARKER_INITIALIZATION_TIMEOUT_MS,
+        'MODEL_TIMEOUT',
+        '手势启动总时长超时',
+        () => {
+          this.enableAttemptId++;
+          this.cleanupStream();
+        }
+      );
+      if (!enabled) return false;
       return true;
     } catch (err) {
+      this.enableAttemptId++;
+      this.active = false;
       this.loading = false;
       this.cleanupStream();
-      throw err;
+      this.resetTrackingState();
+      const message = getGestureErrorMessage(err);
+      this.callbacks.onStatus?.('error', message);
+      throw createGestureError((err && err.code) || 'GESTURE_START_FAILED', message);
     }
   }
 
@@ -136,6 +291,7 @@ export class AirGestureController {
   }
 
   disable() {
+    this.enableAttemptId++;
     this.active = false;
     this.loading = false;
     this.cleanupStream();
@@ -175,7 +331,7 @@ export class AirGestureController {
       return { name: 'fist', pinchRatio };
     }
     // 4. Pinch Zoom 🤏: thumb & index close or pointing control without open palm
-    if (pinchRatio < 0.72 && !ringOpen && !pinkyOpen) {
+    if (pinchRatio < 0.58 && indexOpen && !middleOpen && !ringOpen && !pinkyOpen) {
       return { name: 'pinch', pinchRatio };
     }
     return { name: 'move', pinchRatio };
@@ -213,7 +369,8 @@ export class AirGestureController {
       this.pendingFrames = 1;
     }
 
-    if (this.pendingFrames >= 3 && rawGesture !== this.currentGesture) {
+    const confirmationFrames = rawGesture === 'pinch' ? 7 : 3;
+    if (this.pendingFrames >= confirmationFrames && rawGesture !== this.currentGesture) {
       const prevGesture = this.currentGesture;
       this.currentGesture = rawGesture;
       this.lastPinch = null;
@@ -227,7 +384,7 @@ export class AirGestureController {
         this.callbacks.onGatherChange?.(1.0, shouldPulse);
         this.callbacks.onStatus?.('active', '✊ 握拳 · 凝聚成树');
       } else if (rawGesture === 'victory') {
-        this.callbacks.onStatus?.('active', '✌️ 比耶 · 盛放礼花彩蛋');
+        this.callbacks.onStatus?.('active', '✌️ 比耶 · 超新星烟花盛典');
         if (now - this.lastVictoryAt > 2800) {
           this.lastVictoryAt = now;
           this.callbacks.onFirework?.();
@@ -240,7 +397,7 @@ export class AirGestureController {
     }
 
     // Continuous pinch zoom while in pinch mode
-    if (this.currentGesture === 'pinch') {
+    if (this.currentGesture === 'pinch' && rawGesture === 'pinch') {
       if (this.smoothPinch === null) {
         this.smoothPinch = pinchRatio;
       } else {

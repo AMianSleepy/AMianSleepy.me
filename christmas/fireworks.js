@@ -110,21 +110,23 @@ export class FireworkShowManager {
     this.alphas[idx] = 1.0;
   }
 
-  launchShow(theme) {
+  launchVictoryShow(theme) {
     const palettes = [
-      [new THREE.Color('#ffd86b'), new THREE.Color('#ff5e7e'), new THREE.Color('#fff4d2')],
-      [new THREE.Color('#7ce8ff'), new THREE.Color('#a78bfa'), new THREE.Color('#ffffff')],
-      [new THREE.Color('#ff85b3'), new THREE.Color('#fde047'), new THREE.Color('#fef08a')],
-      [new THREE.Color('#fbbf24'), new THREE.Color('#fef3c7'), new THREE.Color('#fb923c')],
+      [new THREE.Color('#ff3d8b'), new THREE.Color('#48f5ff'), new THREE.Color('#ffffff')],
+      [new THREE.Color('#ffd166'), new THREE.Color('#ff4d6d'), new THREE.Color('#fff5cc')],
+      [new THREE.Color('#54e8ff'), new THREE.Color('#a78bfa'), new THREE.Color('#ffffff')],
+      [new THREE.Color('#ff79c6'), new THREE.Color('#ffe66d'), new THREE.Color('#fff8dc')],
+      [new THREE.Color('#fbbf24'), new THREE.Color('#fb7185'), new THREE.Color('#fff7d6')],
       [theme.star.clone(), theme.ornamentA.clone(), new THREE.Color('#ffffff')]
     ];
 
     const specs = [
-      { delay: 0.0, sx: -2.5, sz: -1.3, tx: -2.1, ty: 2.9, tz: -1.1, type: 'chrysanthemum', pal: palettes[0] },
-      { delay: 0.26, sx: 2.6, sz: -1.1, tx: 2.2, ty: 3.1, tz: -0.9, type: 'willow', pal: palettes[3] },
-      { delay: 0.56, sx: -1.3, sz: -2.2, tx: -1.1, ty: 3.7, tz: -1.8, type: 'ring', pal: palettes[1] },
-      { delay: 0.88, sx: 1.4, sz: -2.0, tx: 1.3, ty: 3.5, tz: -1.6, type: 'chrysanthemum', pal: palettes[2] },
-      { delay: 1.18, sx: 0.0, sz: -1.8, tx: 0.0, ty: 4.15, tz: -1.3, type: 'willow', pal: palettes[4] }
+      { delay: 0.0, sx: 0.0, sz: -1.6, tx: 0.0, ty: 2.15, tz: -1.1, type: 'victory', pal: palettes[0] },
+      { delay: 0.18, sx: -2.8, sz: -1.4, tx: -2.4, ty: 3.15, tz: -1.0, type: 'chrysanthemum', pal: palettes[1] },
+      { delay: 0.34, sx: 2.8, sz: -1.4, tx: 2.4, ty: 3.35, tz: -1.0, type: 'ring', pal: palettes[2] },
+      { delay: 0.62, sx: -1.4, sz: -1.8, tx: -1.1, ty: 4.0, tz: -1.5, type: 'willow', pal: palettes[3] },
+      { delay: 0.82, sx: 1.4, sz: -1.8, tx: 1.1, ty: 4.15, tz: -1.5, type: 'chrysanthemum', pal: palettes[4] },
+      { delay: 1.06, sx: 0.0, sz: -1.7, tx: 0.0, ty: 4.55, tz: -1.3, type: 'chrysanthemum', pal: palettes[5] }
     ];
 
     specs.forEach((spec) => {
@@ -245,6 +247,48 @@ export class FireworkShowManager {
           1.1 + Math.random() * 0.3,
           0.16,
           0.9,
+          true
+        );
+      }
+    } else if (shell.type === 'victory') {
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 150; i++) {
+          const progress = 0.18 + Math.random() * 0.82;
+          const speed = 2.0 + progress * 1.45;
+          const spread = (Math.random() - 0.5) * 0.16;
+          const color = i % 4 === 0 ? cAccent : cMain;
+          this.allocParticle(
+            shell.x,
+            shell.y,
+            shell.z,
+            side * speed * 0.72 + spread,
+            speed * 0.7 - spread,
+            (Math.random() - 0.5) * 0.28,
+            color,
+            1.75 + Math.random() * 0.8,
+            1.35 + Math.random() * 0.45,
+            0.12,
+            1.05,
+            true
+          );
+        }
+      }
+
+      for (let i = 0; i < 144; i++) {
+        const angle = (i / 144) * Math.PI * 2;
+        const speed = 1.8 + Math.random() * 0.65;
+        this.allocParticle(
+          shell.x,
+          shell.y,
+          shell.z,
+          Math.cos(angle) * speed,
+          Math.sin(angle) * speed,
+          (Math.random() - 0.5) * 0.18,
+          i % 3 === 0 ? cCore : cAccent,
+          1.35 + Math.random() * 0.5,
+          0.9 + Math.random() * 0.3,
+          0.1,
+          0.8,
           true
         );
       }
