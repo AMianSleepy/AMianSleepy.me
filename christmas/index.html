@@ -11,9 +11,17 @@
   <meta property="og:title" content="Merry Christmas · 3D 粒子圣诞树贺卡" />
   <meta property="og:description" content="点亮属于你的 3D 粒子圣诞树，查收一份冬日祝福。" />
   <title>Merry Christmas · 3D 粒子圣诞树贺卡</title>
+  <link rel="modulepreload" href="./vendor/three-bundle.js" />
+  <link rel="modulepreload" href="./audio.js" />
+  <link rel="modulepreload" href="./app.js" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body data-theme="gold">
+  <!-- Minimal Boot Indicator (auto-hidden as soon as 3D scene starts) -->
+  <div class="boot-loader" id="boot-loader" aria-hidden="true">
+    <span class="boot-star">✦</span>
+  </div>
+
   <!-- 3D WebGL Canvas -->
   <canvas id="scene-canvas" aria-label="3D 粒子圣诞树交互画布"></canvas>
 
@@ -151,21 +159,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js"></script>
-  <script>
-    // Safety net: if module loading or WebGL initialization fails on older mobile webviews, never stay black screen
-    window.setTimeout(function () {
-      if (window.__CHRISTMAS_INIT_OK) return;
-      var fb = document.getElementById('webgl-fallback');
-      var topBar = document.getElementById('top-bar');
-      var artDock = document.getElementById('art-dock');
-      if (fb) fb.hidden = false;
-      if (topBar) topBar.classList.remove('is-cinematic-hidden');
-      if (artDock) {
-        artDock.hidden = false;
-        artDock.classList.add('is-revealed');
-      }
-    }, 3200);
-  </script>
+  <script type="module" src="./app.js" onerror="document.getElementById('boot-loader').hidden=true;document.getElementById('webgl-fallback').hidden=false;"></script>
 </body>
 </html>

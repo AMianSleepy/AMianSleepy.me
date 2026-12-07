@@ -84,6 +84,7 @@ const btnTestNewTab = document.getElementById('btn-test-new-tab');
 const btnPreviewApply = document.getElementById('btn-preview-apply');
 const toastEl = document.getElementById('toast');
 const audioHintPill = document.getElementById('audio-hint-pill');
+const bootLoader = document.getElementById('boot-loader');
 const fallbackEl = document.getElementById('webgl-fallback');
 
 const audio = new ChristmasAudio();
@@ -180,14 +181,15 @@ function createRendererSafe() {
 }
 
 const renderer = createRendererSafe();
+if (bootLoader) bootLoader.hidden = true;
 if (!renderer) {
   if (fallbackEl) fallbackEl.hidden = false;
   if (topBar) topBar.classList.remove('is-cinematic-hidden');
   artDock.hidden = false;
   artDock.classList.add('is-revealed');
-  window.__CHRISTMAS_INIT_OK = true;
   throw new Error('WebGL not supported');
 }
+if (fallbackEl) fallbackEl.hidden = true;
 
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
@@ -1601,7 +1603,6 @@ function animate(now) {
 }
 
 // Initialize Card & Immediately Start 7.5s Entrance Choreography
-window.__CHRISTMAS_INIT_OK = true;
 loadParamsFromUrl();
 renderCardContent();
 applyTheme(currentCard.theme, false);

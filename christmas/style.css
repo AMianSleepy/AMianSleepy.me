@@ -52,6 +52,33 @@ body {
   user-select: none;
 }
 
+.boot-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+.boot-loader[hidden] {
+  display: none;
+}
+
+.boot-star {
+  font-size: 24px;
+  color: var(--accent);
+  text-shadow: 0 0 18px var(--accent-glow);
+  animation: bootPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes bootPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.92); }
+  50% { opacity: 0.95; transform: scale(1.1); }
+}
+
 #scene-canvas {
   position: fixed;
   inset: 0;
