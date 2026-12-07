@@ -200,10 +200,14 @@ export class ChristmasAudio {
     return this.start();
   }
 
+  isRunning() {
+    return Boolean(this.ctx && this.ctx.state === 'running');
+  }
+
   // Layered Apple-style prologue soundscape: warm pad + sparse ascending crystal bells -> melody handoff
   startPrologue(melodyDelayMs = 5400) {
     const ctx = this.ensureContext();
-    if (!ctx) return false;
+    if (!ctx || ctx.state !== 'running') return false;
 
     if (this.masterGain) {
       this.masterGain.gain.setTargetAtTime(0.55, ctx.currentTime, 0.08);

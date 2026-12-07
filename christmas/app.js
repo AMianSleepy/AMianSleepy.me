@@ -57,9 +57,6 @@ const DEFAULT_CARD = {
 
 // DOM References
 const canvas = document.getElementById('scene-canvas');
-const introOverlay = document.getElementById('intro-overlay');
-const introTrigger = document.getElementById('intro-trigger');
-const introRecipientEl = document.getElementById('intro-recipient');
 const artDock = document.getElementById('art-dock');
 const artGreeting = document.getElementById('art-greeting');
 const btnArtToggle = document.getElementById('btn-art-toggle');
@@ -100,6 +97,7 @@ let starBurstFired = false;
 let finaleRevealed = false;
 let cameraChoreoActive = false;
 let userTookCameraControl = false;
+let userMutedAudio = false;
 let wasPlayingBeforeHide = false;
 
 const GATHER_DURATION_SEC = 5.5;
@@ -134,11 +132,8 @@ function renderCardContent() {
   if (currentCard.to) {
     artToEl.textContent = `Dear ${currentCard.to},`;
     artToEl.hidden = false;
-    introRecipientEl.textContent = `TO: ${currentCard.to.toUpperCase()}`;
-    introRecipientEl.hidden = false;
   } else {
     artToEl.hidden = true;
-    introRecipientEl.hidden = true;
   }
 
   artFromEl.textContent = `— ${currentCard.from || DEFAULT_CARD.from}`;
@@ -1161,8 +1156,38 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 
-// ---------- Ceremonial Reveal (7.5s Apple-style Choreography) ----------
-function revealTree() {
+// ---------- Ceremonial Entrance (Auto-plays 7.5s Apple-style Choreography on Load) ----------
+function setupAudioUnlockFallback() {
+  const unlock = async () => {
+    window.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('keydown', unlock);
+    if (userMutedAudio || audio.isPlaying || audio.isInPrologue) return;
+
+    const ctx = audio.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        return;
+      }
+    }
+    if (ctx.state !== 'running') return;
+
+    const elapsedMs = performance.now() - revealStartPerf;
+    const remainingPrologueMs = STAR_IGNITE_SEC * 1000 - elapsedMs;
+    if (remainingPrologueMs > 1200) {
+      updateMusicUi(audio.startPrologue(remainingPrologueMs));
+    } else {
+      updateMusicUi(audio.start());
+    }
+  };
+
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('keydown', unlock);
+}
+
+function startEntrance() {
   if (isRevealed) return;
   isRevealed = true;
   gatherTarget = 1;
@@ -1174,24 +1199,19 @@ function revealTree() {
     controls.autoRotate = false;
   }
 
-  introOverlay.classList.add('is-hidden');
   if (topBar) topBar.classList.add('is-cinematic-hidden');
 
   const started = audio.startPrologue(STAR_IGNITE_SEC * 1000);
   updateMusicUi(started);
-}
-
-introTrigger.addEventListener('click', revealTree);
-introTrigger.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    revealTree();
+  if (!started) {
+    setupAudioUnlockFallback();
   }
-});
+}
 
 // ---------- UI Controls ----------
 btnMusic.addEventListener('click', () => {
   const playing = audio.toggle();
+  userMutedAudio = !playing;
   updateMusicUi(playing);
 });
 
@@ -1357,7 +1377,6 @@ btnPreviewApply.addEventListener('click', () => {
   } catch {
     // Ignore history restrictions if opened via file://
   }
-  if (!isRevealed) revealTree();
   closeModal();
   showToast('已应用到当前页面');
 });
@@ -1491,8 +1510,9 @@ function animate(now) {
   renderer.render(scene, camera);
 }
 
-// Initialize Card & Start Loop
+// Initialize Card & Immediately Start 7.5s Entrance Choreography
 loadParamsFromUrl();
 renderCardContent();
 applyTheme(currentCard.theme, false);
+startEntrance();
 requestAnimationFrame(animate);
