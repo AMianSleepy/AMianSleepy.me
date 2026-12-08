@@ -309,10 +309,22 @@
         let ctx = canvas.getContext('2d');
         const replayButton = document.getElementById('manual-replay');
 
-        // 调整 Canvas 尺寸
+        // 调整 Canvas 尺寸（支持 HiDPI，绘制坐标保持 CSS 像素）
         function resizeCanvas() {
-            canvas.width = document.getElementById('cinema-container').offsetWidth;
-            canvas.height = document.getElementById('cinema-container').offsetHeight;
+            const container = document.getElementById('cinema-container');
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const width = container.offsetWidth;
+            const height = container.offsetHeight;
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function clearConnectionsCanvas() {
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.restore();
         }
         window.addEventListener('resize', resizeCanvas);
         resizeCanvas();
@@ -591,7 +603,7 @@
             // 1. 清理舞台与画布状态
             stage.innerHTML = '';
             ctx.setLineDash([]);
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            clearConnectionsCanvas();
 
             // 2. 设置字幕
             updateSubtitles(scene.cn, scene.en);
@@ -710,73 +722,95 @@
 
             scheduleTimeout(() => blueprint.classList.add('fade-in'), 100);
 
-            // 右侧：实例化对象
+            // 右侧：实例化对象（使用 translate(-50%, -50%) 让三行上下完全对称）
             const positions = [
                 {x: '60%', y: '30%', delay: 1500},
                 {x: '70%', y: '50%', delay: 2500},
                 {x: '60%', y: '70%', delay: 3500}
             ];
 
-            positions.forEach((pos, idx) => {
+            const sceneToken = activeSceneToken;
+            const links = [];
+            let lastLoopTime = null;
+
+            function renderOOPLinks() {
+                if (sceneToken !== activeSceneToken) return;
+                const now = performance.now();
+                const dt = lastLoopTime === null ? 0.016 : Math.min((now - lastLoopTime) / 1000, 0.05);
+                lastLoopTime = now;
+
+                if (isPaused) {
+                    lastLoopTime = null;
+                    requestFrame(renderOOPLinks, sceneToken);
+                    return;
+                }
+
+                clearConnectionsCanvas();
+
+                const canvasRect = canvas.getBoundingClientRect();
+                const bpRect = blueprint.getBoundingClientRect();
+                if (canvasRect.width > 0 && canvasRect.height > 0 && bpRect.width > 0) {
+                    const startX = bpRect.right - canvasRect.left;
+                    const startY = bpRect.top + bpRect.height / 2 - canvasRect.top;
+
+                    links.forEach((link) => {
+                        link.progress = Math.min(1, link.progress + dt * 1.15);
+                        const eased = 1 - Math.pow(1 - link.progress, 3);
+
+                        const objRect = link.obj.getBoundingClientRect();
+                        const endX = objRect.left - canvasRect.left;
+                        const endY = objRect.top + objRect.height / 2 - canvasRect.top;
+
+                        // 等卡片飞出蓝图右边缘后再伸展虚线，避免倒插回蓝图内部
+                        if (endX <= startX + 2) return;
+
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.moveTo(startX, startY);
+                        ctx.lineTo(
+                            startX + (endX - startX) * eased,
+                            startY + (endY - startY) * eased
+                        );
+                        ctx.strokeStyle = '#0078d7';
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([6, 6]);
+                        ctx.stroke();
+                        ctx.restore();
+                    });
+                }
+
+                requestFrame(renderOOPLinks, sceneToken);
+            }
+
+            requestFrame(renderOOPLinks, sceneToken);
+
+            positions.forEach((pos) => {
                 scheduleTimeout(() => {
                     const obj = document.createElement('div');
                     obj.className = 'box';
-                    obj.innerText = `new Hero()`;
+                    obj.innerText = 'new Hero()';
                     obj.style.position = 'absolute';
-                    obj.style.left = '20%'; // Start at blueprint
-                    obj.style.top = '40%';
+                    obj.style.left = 'calc(20% + 125px)';
+                    obj.style.top = '50%';
+                    obj.style.transform = 'translate(-50%, -50%) scale(0.85)';
+                    obj.style.textAlign = 'center';
                     obj.style.zIndex = 2;
                     obj.style.opacity = 0;
                     obj.style.backgroundColor = '#fff';
                     stage.appendChild(obj);
 
-                    // Animate moving out
+                    links.push({ obj, progress: 0 });
+
+                    // Animate moving out symmetrically
                     requestAnimationFrame(() => {
                         obj.style.transition = 'all 1s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
                         obj.style.opacity = 1;
                         obj.style.left = pos.x;
                         obj.style.top = pos.y;
+                        obj.style.transform = 'translate(-50%, -50%) scale(1)';
                     });
-
-                    // Draw line (simple simulation)
-                    const sceneToken = activeSceneToken;
-                    drawConnection(
-                        ctx,
-                        {x: window.innerWidth * 0.2 + 125, y: window.innerHeight * 0.4}, 
-                        {x: window.innerWidth * (parseFloat(pos.x)/100), y: window.innerHeight * (parseFloat(pos.y)/100)},
-                        sceneToken
-                    );
-
                 }, pos.delay);
             });
-        }
-
-        function drawConnection(ctx, start, end, sceneToken) {
-            // 简单的 Canvas 连线动画
-            let progress = 0;
-            function animateLine() {
-                if (sceneToken !== activeSceneToken) return;
-                if (isPaused) {
-                    requestFrame(animateLine, sceneToken);
-                    return;
-                }
-
-                progress += 0.05;
-                if(progress > 1) progress = 1;
-                
-                ctx.save();
-                ctx.beginPath();
-                ctx.moveTo(start.x, start.y);
-                ctx.lineTo(start.x + (end.x - start.x) * progress, start.y + (end.y - start.y) * progress);
-                ctx.strokeStyle = '#0078d7';
-                ctx.lineWidth = 2;
-                ctx.setLineDash([5, 5]);
-                ctx.stroke();
-                ctx.restore();
-
-                if (progress < 1) requestFrame(animateLine, sceneToken);
-            }
-            animateLine();
         }
 
 
