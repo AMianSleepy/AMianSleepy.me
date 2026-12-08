@@ -10,6 +10,7 @@ export const MOBILE_VIEWPORT_WIDTH = 768;
 
 const GESTURE_OPERATION_TIMEOUT_MS = 15000;
 const LANDMARKER_INITIALIZATION_TIMEOUT_MS = 30000;
+const VICTORY_DEBOUNCE_MS = 180;
 
 function createGestureError(code, message) {
   const error = new Error(message);
@@ -121,6 +122,7 @@ export class AirGestureController {
     this.currentGesture = 'none';
     this.pendingGesture = 'none';
     this.pendingFrames = 0;
+    this.victoryCandidateStartAt = 0;
     this.lastVictoryAt = 0;
     this.lastPulseAt = 0;
   }
@@ -274,6 +276,7 @@ export class AirGestureController {
     this.currentGesture = 'none';
     this.pendingGesture = 'none';
     this.pendingFrames = 0;
+    this.victoryCandidateStartAt = 0;
   }
 
   cleanupStream() {
@@ -321,8 +324,16 @@ export class AirGestureController {
 
     const pinchRatio = dist2D(lm[4], lm[8]) / palmSize;
 
-    // 1. Victory ✌️: index + middle open, ring + pinky closed
-    if (indexOpen && middleOpen && !ringOpen && !pinkyOpen) {
+    // 1. Victory ✌️: index + middle open, ring + pinky closed, plus clear V-spread angle check (>= ~14 deg)
+    const idxVecX = lm[8].x - lm[5].x;
+    const idxVecY = lm[8].y - lm[5].y;
+    const midVecX = lm[12].x - lm[9].x;
+    const midVecY = lm[12].y - lm[9].y;
+    const magProduct = Math.hypot(idxVecX, idxVecY) * Math.hypot(midVecX, midVecY);
+    const cosV = magProduct > 0.0001 ? (idxVecX * midVecX + idxVecY * midVecY) / magProduct : 1;
+    const vSpreadRatio = dist2D(lm[8], lm[12]) / palmSize;
+
+    if (indexOpen && middleOpen && !ringOpen && !pinkyOpen && cosV <= 0.97 && vSpreadRatio > 0.24) {
       return { name: 'victory', pinchRatio };
     }
     // 2. Open Palm 🖐: 4-5 fingers extended
@@ -364,7 +375,7 @@ export class AirGestureController {
 
     const { name: rawGesture, pinchRatio } = this.classifyGesture(lm);
 
-    // Temporal hysteresis (3 frames)
+    // Temporal hysteresis + 180ms victory debounce
     if (rawGesture === this.pendingGesture) {
       this.pendingFrames++;
     } else {
@@ -372,8 +383,18 @@ export class AirGestureController {
       this.pendingFrames = 1;
     }
 
+    if (rawGesture === 'victory') {
+      if (this.victoryCandidateStartAt === 0) {
+        this.victoryCandidateStartAt = now;
+      }
+    } else {
+      this.victoryCandidateStartAt = 0;
+    }
+
     const confirmationFrames = rawGesture === 'pinch' ? 7 : 3;
-    if (this.pendingFrames >= confirmationFrames && rawGesture !== this.currentGesture) {
+    const debouncePassed =
+      rawGesture !== 'victory' || (now - this.victoryCandidateStartAt >= VICTORY_DEBOUNCE_MS);
+    if (this.pendingFrames >= confirmationFrames && debouncePassed && rawGesture !== this.currentGesture) {
       const prevGesture = this.currentGesture;
       this.currentGesture = rawGesture;
       this.lastPinch = null;
@@ -445,6 +466,7 @@ export class AirGestureController {
           this.currentGesture = 'none';
           this.pendingGesture = 'none';
           this.pendingFrames = 0;
+          this.victoryCandidateStartAt = 0;
           this.smoothPalmX = null;
           this.smoothPalmY = null;
           this.smoothPinch = null;

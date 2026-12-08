@@ -13,6 +13,14 @@
   --font-script: "Snell Roundhand", "Segoe Script", "Gabriola", "Apple Chancery", "Palatino Linotype", "Georgia", cursive, serif;
 }
 
+body[data-theme="frost"] {
+  --bg-top: #020612;
+  --bg-bottom: #081834;
+  --accent: #cde6ff;
+  --accent-soft: rgba(165, 212, 255, 0.24);
+  --accent-glow: rgba(190, 226, 255, 0.62);
+}
+
 body[data-theme="aurora"] {
   --bg-top: #020814;
   --bg-bottom: #07192f;
@@ -223,8 +231,9 @@ body.is-immersive .art-toggle {
 
 .pill-btn:hover {
   transform: translateY(-1px);
-  border-color: rgba(255, 255, 255, 0.3);
-  background: rgba(18, 26, 48, 0.72);
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(18, 26, 48, 0.76);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), 0 0 16px var(--accent-soft);
 }
 
 .pill-btn:active {
@@ -324,19 +333,82 @@ body.is-immersive .art-toggle {
   }
 }
 
+@keyframes scriptWriteOn {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    clip-path: inset(-12px 100% -14px -6px);
+    transform: translateX(-8px);
+  }
+  20% {
+    opacity: 1;
+    filter: blur(1.5px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    clip-path: inset(-12px -18px -14px -6px);
+    transform: translateX(0);
+  }
+}
+
 .art-dock.is-revealed .art-to {
   opacity: 0;
   animation: appleSoftRise 1.25s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
 }
 
+@keyframes titleGlowBreath {
+  0%, 100% {
+    text-shadow: 0 3px 18px rgba(0, 0, 0, 0.6), 0 0 18px rgba(220, 240, 255, 0.68), 0 0 36px var(--accent-soft);
+  }
+  50% {
+    text-shadow: 0 3px 18px rgba(0, 0, 0, 0.55), 0 0 28px rgba(245, 252, 255, 0.95), 0 0 54px var(--accent-glow);
+  }
+}
+
+@keyframes flourishSweep {
+  0%, 100% {
+    background-position: 0% 50%;
+    opacity: 0.62;
+  }
+  50% {
+    background-position: 100% 50%;
+    opacity: 0.94;
+  }
+}
+
+@keyframes starTwinkle {
+  0%, 100% {
+    transform: scale(0.92) rotate(0deg);
+    opacity: 0.75;
+    text-shadow: 0 0 10px var(--accent-soft);
+  }
+  50% {
+    transform: scale(1.24) rotate(22deg);
+    opacity: 1;
+    text-shadow: 0 0 18px #ffffff, 0 0 26px var(--accent-glow);
+  }
+}
+
 .art-dock.is-revealed .art-merry {
   opacity: 0;
-  animation: appleSoftRise 1.3s cubic-bezier(0.16, 1, 0.3, 1) 0.22s forwards;
+  animation: scriptWriteOn 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards;
 }
 
 .art-dock.is-revealed .art-christmas {
   opacity: 0;
-  animation: appleSoftRise 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.42s forwards;
+  animation: scriptWriteOn 1.45s cubic-bezier(0.22, 1, 0.36, 1) 0.72s forwards, titleGlowBreath 4.2s ease-in-out 2.2s infinite;
+}
+
+.art-dock.is-revealed .flourish-line {
+  background: linear-gradient(90deg, var(--accent), rgba(255, 255, 255, 0.85), var(--accent), rgba(255, 255, 255, 0.15));
+  background-size: 220% 100%;
+  animation: flourishSweep 4.6s ease-in-out 1.4s infinite;
+}
+
+.art-dock.is-revealed .flourish-star {
+  display: inline-block;
+  animation: starTwinkle 3.8s ease-in-out 1.2s infinite;
 }
 
 .art-dock.is-revealed .art-flourish {
@@ -410,25 +482,24 @@ body.is-immersive .art-toggle {
 
 .art-merry {
   font-family: var(--font-script);
-  font-size: clamp(34px, 4vw, 52px);
+  font-size: clamp(36px, 4.2vw, 54px);
   font-weight: 400;
   font-style: italic;
-  letter-spacing: 0.03em;
-  color: rgba(255, 255, 255, 0.94);
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.55), 0 0 22px var(--accent-soft);
-  margin-bottom: -4px;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.97);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.55), 0 0 18px rgba(215, 238, 255, 0.65), 0 0 34px var(--accent-soft);
+  margin-bottom: -8px;
 }
 
 .art-christmas {
-  font-family: var(--font-serif);
-  font-size: clamp(40px, 5vw, 66px);
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  background: linear-gradient(125deg, #ffffff 18%, var(--accent) 70%, #fff7db 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  filter: drop-shadow(0 6px 26px var(--accent-soft)) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.65));
+  font-family: var(--font-script);
+  font-size: clamp(44px, 5.4vw, 72px);
+  font-weight: 500;
+  font-style: italic;
+  letter-spacing: 0.02em;
+  line-height: 1.06;
+  color: #ffffff;
+  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.6), 0 0 20px rgba(220, 240, 255, 0.72), 0 0 40px var(--accent-soft);
 }
 
 .art-flourish {

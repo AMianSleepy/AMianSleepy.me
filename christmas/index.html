@@ -11,12 +11,13 @@
   <meta property="og:title" content="Merry Christmas · 3D 粒子圣诞树贺卡" />
   <meta property="og:description" content="点亮属于你的 3D 粒子圣诞树，查收一份冬日祝福。" />
   <title>Merry Christmas · 3D 粒子圣诞树贺卡</title>
-  <link rel="modulepreload" href="./vendor/three-bundle.js" />
-  <link rel="modulepreload" href="./audio.js" />
-  <link rel="modulepreload" href="./app.js" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="modulepreload" href="./vendor/three-bundle.js?v=20261209b" />
+  <link rel="modulepreload" href="./scene-builders.js?v=20261209b" />
+  <link rel="modulepreload" href="./audio.js?v=20261209b" />
+  <link rel="modulepreload" href="./app.js?v=20261209b" />
+  <link rel="stylesheet" href="./style.css?v=20261209b" />
 </head>
-<body data-theme="gold">
+<body data-theme="frost">
   <!-- Minimal Boot Indicator (auto-hidden as soon as 3D scene starts) -->
   <div class="boot-loader" id="boot-loader" aria-hidden="true">
     <span class="boot-star">✦</span>
@@ -42,12 +43,12 @@
         <span class="btn-label" id="music-label">音乐</span>
       </button>
 
-      <button type="button" class="pill-btn" id="btn-theme" title="点击切换配色主题（暖金 / 极光 / 星云）">
+      <button type="button" class="pill-btn" id="btn-theme" title="点击切换配色主题（暖金 / 冰晶 / 极光 / 星云）">
         <span class="theme-dots" aria-hidden="true">
           <span class="theme-dot"></span>
           <span class="theme-dot-mini"></span>
         </span>
-        <span class="btn-label" id="theme-label">暖金</span>
+        <span class="btn-label" id="theme-label">冰晶</span>
         <span class="theme-hint" aria-hidden="true">· 换色</span>
       </button>
 
@@ -146,6 +147,7 @@
           <div class="form-group">
             <label for="input-theme">默认配色主题</label>
             <select id="input-theme">
+              <option value="frost">冰晶银夜（星砂）</option>
               <option value="gold">暖金鎏光（经典）</option>
               <option value="aurora">极光冰蓝（清冷）</option>
               <option value="nebula">粉紫星云（梦幻）</option>
@@ -220,6 +222,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js" onerror="document.getElementById('boot-loader').hidden=true;document.getElementById('webgl-fallback').hidden=false;"></script>
+  <script type="module" src="./app.js?v=20261209b" onerror="document.getElementById('boot-loader').hidden=true;document.getElementById('webgl-fallback').hidden=false;"></script>
 </body>
 </html>
