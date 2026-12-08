@@ -61,6 +61,16 @@
         <span class="btn-label" id="gesture-label">手势</span>
       </button>
 
+      <button type="button" class="pill-btn" id="btn-fullscreen" aria-pressed="false" title="沉浸全屏欣赏（按 ESC 或轻触右上角退出）">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <polyline points="9 21 3 21 3 15"></polyline>
+          <line x1="21" y1="3" x2="14" y2="10"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+        <span class="btn-label">全屏</span>
+      </button>
+
       <button type="button" class="pill-btn accent-pill" id="btn-customize" title="定制专属贺卡发给朋友">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 20h9"></path>
@@ -70,6 +80,17 @@
       </button>
     </div>
   </header>
+
+  <!-- Subtle Exit Button Shown Only in Immersive Fullscreen Mode -->
+  <button type="button" class="exit-immersive-btn" id="btn-exit-immersive" title="退出沉浸全屏模式" hidden>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="4 14 10 14 10 20"></polyline>
+      <polyline points="20 10 14 10 14 4"></polyline>
+      <line x1="14" y1="10" x2="21" y2="3"></line>
+      <line x1="3" y1="21" x2="10" y2="14"></line>
+    </svg>
+    <span>退出全屏</span>
+  </button>
 
   <!-- Borderless Artistic Typography Floating in Left Open Area (Draggable & Collapsible) -->
   <aside class="art-dock" id="art-dock" aria-label="圣诞艺术字祝福" hidden>
@@ -131,11 +152,6 @@
             </select>
           </div>
         </div>
-
-        <label class="checkbox-row" for="input-hide-customize">
-          <input id="input-hide-customize" type="checkbox" checked />
-          <span>对收件人隐藏右上角「定制转发」按钮（推荐）</span>
-        </label>
 
         <!-- Live Generated Link Box for Local Testing & Sharing -->
         <div class="share-preview-box">

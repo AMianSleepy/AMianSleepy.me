@@ -86,6 +86,8 @@ const gestureHud = document.getElementById('gesture-hud');
 const gesturePill = document.getElementById('gesture-pill');
 const btnGestureHelp = document.getElementById('btn-gesture-help');
 const gestureLegend = document.getElementById('gesture-legend');
+const btnFullscreen = document.getElementById('btn-fullscreen');
+const btnExitImmersive = document.getElementById('btn-exit-immersive');
 const btnCustomize = document.getElementById('btn-customize');
 
 const customModal = document.getElementById('custom-modal');
@@ -94,7 +96,6 @@ const customForm = document.getElementById('custom-form');
 const inputTo = document.getElementById('input-to');
 const inputFrom = document.getElementById('input-from');
 const inputTheme = document.getElementById('input-theme');
-const inputHideCustomize = document.getElementById('input-hide-customize');
 const shareUrlOutput = document.getElementById('share-url-output');
 const copyStatusEl = document.getElementById('copy-status');
 const btnTestNewTab = document.getElementById('btn-test-new-tab');
@@ -166,7 +167,7 @@ function loadParamsFromUrl() {
   const from = (params.get('from') || '').trim().slice(0, 30);
   const theme = params.get('theme') || 'gold';
   const hideParam = (params.get('hide') || '').toLowerCase();
-  const hideCustomize = hideParam === '1' || hideParam === 'true' || params.get('clean') === '1';
+  const hideCustomize = Boolean(to || from) || hideParam === '1' || hideParam === 'true' || params.get('clean') === '1';
 
   currentCard = {
     to,
@@ -1481,6 +1482,134 @@ if (btnGestureHelp) {
   });
 }
 
+let gatherAnim = {
+  active: false,
+  from: 0,
+  to: 0,
+  elapsed: 0,
+  duration: 1.6,
+  easing: 'ceremonial',
+  pulsePending: false,
+  pulseFired: false
+};
+
+function startGatherTransition(target, { duration = 1.6, easing = 'sine', withCrownBurst = false } = {}) {
+  prologueCompleted = true;
+  const clampedTarget = THREE.MathUtils.clamp(target, 0, 1);
+  gatherTarget = clampedTarget;
+
+  if (Math.abs(gatherProgress - clampedTarget) < 0.002) {
+    gatherProgress = clampedTarget;
+    sharedUniforms.uGather.value = gatherProgress;
+    gatherAnim.active = false;
+    gatherAnim.pulsePending = false;
+    if (withCrownBurst) {
+      triggerBurst(new THREE.Vector3(0, TREE_BASE_Y + TREE_HEIGHT + 0.28, 0));
+      if (!userMutedAudio) audio.playSparkleChime();
+    }
+    return;
+  }
+
+  gatherAnim = {
+    active: true,
+    from: gatherProgress,
+    to: clampedTarget,
+    elapsed: 0,
+    duration: Math.max(0.4, duration),
+    easing,
+    pulsePending: withCrownBurst,
+    pulseFired: false
+  };
+}
+
+let isImmersive = false;
+let nativeFullscreenActive = false;
+
+function getFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function setImmersiveUi(active) {
+  isImmersive = active;
+  document.body.classList.toggle('is-immersive', active);
+  if (btnExitImmersive) btnExitImmersive.hidden = !active;
+  if (btnFullscreen) btnFullscreen.setAttribute('aria-pressed', String(active));
+}
+
+async function enterImmersive() {
+  if (isImmersive) return;
+  closeModal();
+  setImmersiveUi(true);
+
+  const root = document.documentElement;
+  const reqFs = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (typeof reqFs === 'function') {
+    try {
+      const maybePromise = reqFs.call(root);
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(() => {
+          // Graceful fallback to UI-only immersive mode (e.g. iOS Safari or blocked request)
+        });
+      }
+    } catch {
+      // Graceful fallback to UI-only immersive mode
+    }
+  }
+  showToast('已进入沉浸全屏模式 · 按 ESC 或轻触右上角退出');
+}
+
+function exitImmersive() {
+  if (!isImmersive && !getFullscreenElement()) return;
+  setImmersiveUi(false);
+  nativeFullscreenActive = false;
+
+  if (getFullscreenElement()) {
+    const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+    if (typeof exitFs === 'function') {
+      try {
+        const maybePromise = exitFs.call(document);
+        if (maybePromise && typeof maybePromise.catch === 'function') {
+          maybePromise.catch(() => {});
+        }
+      } catch {
+        // Ignore fullscreen exit errors
+      }
+    }
+  }
+}
+
+if (btnFullscreen) {
+  btnFullscreen.addEventListener('click', () => {
+    enterImmersive();
+  });
+}
+
+if (btnExitImmersive) {
+  btnExitImmersive.addEventListener('click', () => {
+    exitImmersive();
+  });
+}
+
+function handleFullscreenChange() {
+  const fsEl = getFullscreenElement();
+  if (fsEl) {
+    nativeFullscreenActive = true;
+    return;
+  }
+  if (nativeFullscreenActive) {
+    nativeFullscreenActive = false;
+    setImmersiveUi(false);
+  }
+}
+
+document.addEventListener('fullscreenchange', handleFullscreenChange);
+document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && isImmersive) {
+    exitImmersive();
+  }
+});
+
 const gesture = new AirGestureController({
   onStatus: (state, text) => {
     if (state === 'off') {
@@ -1551,12 +1680,24 @@ const gesture = new AirGestureController({
     zoomBy(scaleFactor);
   },
   onGatherChange: (nextTarget, pulse) => {
-    prologueCompleted = true;
-    gatherTarget = nextTarget;
-    if (pulse) {
-      triggerBurst(new THREE.Vector3(0, 0.4, 0));
-      audio.playSparkleChime();
+    if (nextTarget >= 0.99) {
+      const span = Math.max(0.35, 1 - gatherProgress);
+      const duration = THREE.MathUtils.clamp(2.8 * (span / 0.76), 1.35, 3.1);
+      startGatherTransition(1.0, {
+        duration,
+        easing: 'ceremonial',
+        withCrownBurst: Boolean(pulse)
+      });
+      return;
     }
+
+    const span = Math.max(0.25, Math.abs(gatherProgress - nextTarget));
+    const duration = THREE.MathUtils.clamp(1.8 * (span / 0.76), 0.9, 1.9);
+    startGatherTransition(nextTarget, {
+      duration,
+      easing: 'sine',
+      withCrownBurst: false
+    });
   },
   onFirework: () => {
     fireworkShow.launchVictoryShow(THEMES[currentCard.theme] || THEMES.gold);
@@ -1567,7 +1708,7 @@ if (btnGesture) {
   btnGesture.addEventListener('click', async () => {
     if (gesture.active || gesture.loading) {
       gesture.disable();
-      gatherTarget = 1;
+      startGatherTransition(1, { duration: 1.8, easing: 'ceremonial', withCrownBurst: false });
       controls.autoRotate = true;
       showToast('已关闭隔空手势');
       return;
@@ -1699,8 +1840,7 @@ function getFormCardData() {
   return {
     to: inputTo.value.trim().slice(0, 40),
     from: inputFrom.value.trim().slice(0, 30) || DEFAULT_CARD.from,
-    theme: THEMES[inputTheme.value] ? inputTheme.value : 'gold',
-    hideCustomize: inputHideCustomize ? inputHideCustomize.checked : true
+    theme: THEMES[inputTheme.value] ? inputTheme.value : 'gold'
   };
 }
 
@@ -1709,7 +1849,6 @@ function buildShareUrl(cardData) {
   if (cardData.to) params.set('to', cardData.to);
   if (cardData.from !== DEFAULT_CARD.from) params.set('from', cardData.from);
   if (cardData.theme !== 'gold') params.set('theme', cardData.theme);
-  if (cardData.hideCustomize) params.set('hide', '1');
 
   const query = params.toString();
   const baseHref = window.location.href.split('?')[0].split('#')[0];
@@ -1727,7 +1866,6 @@ function openModal() {
   inputTo.value = currentCard.to;
   inputFrom.value = currentCard.from;
   inputTheme.value = currentCard.theme;
-  if (inputHideCustomize) inputHideCustomize.checked = true;
   syncSharePreview();
   customModal.hidden = false;
   customModal.setAttribute('aria-hidden', 'false');
@@ -1744,7 +1882,7 @@ customModal.addEventListener('click', (e) => {
   if (e.target === customModal) closeModal();
 });
 
-[inputTo, inputFrom, inputTheme, inputHideCustomize].forEach((el) => {
+[inputTo, inputFrom, inputTheme].forEach((el) => {
   if (!el) return;
   el.addEventListener('input', syncSharePreview);
   el.addEventListener('change', syncSharePreview);
@@ -1763,8 +1901,7 @@ function readFormIntoCard() {
 }
 
 btnPreviewApply.addEventListener('click', () => {
-  const data = readFormIntoCard();
-  setCustomizeButtonHidden(data.hideCustomize);
+  readFormIntoCard();
   const previewParams = new URLSearchParams();
   if (currentCard.to) previewParams.set('to', currentCard.to);
   if (currentCard.from !== DEFAULT_CARD.from) previewParams.set('from', currentCard.from);
@@ -1776,7 +1913,7 @@ btnPreviewApply.addEventListener('click', () => {
     // Ignore history restrictions if opened via file://
   }
   closeModal();
-  showToast('已应用到当前页面');
+  showToast('已应用到当前页面（收件人打开此链接时将自动隐藏定制按钮）');
 });
 
 async function copyText(text) {
@@ -1821,7 +1958,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (gesture.active || gesture.loading) {
       gesture.disable();
-      gatherTarget = 1;
+      startGatherTransition(1, { duration: 1.8, easing: 'ceremonial', withCrownBurst: false });
       controls.autoRotate = true;
     }
     wasPlayingBeforeHide = audio.isPlaying || audio.isInPrologue;
@@ -1882,7 +2019,7 @@ function animate(now) {
   if (isRevealed && revealStartPerf > 0) {
     const elapsedSec = (now - revealStartPerf) / 1000;
 
-    // 1. Slow meditative particle assembly over 5.5s, then smooth bidirectional gesture control
+    // 1. Slow meditative particle assembly over 5.5s, then timed ceremonial gesture transitions
     if (!prologueCompleted && !gesture.active) {
       const rawT = Math.min(1, elapsedSec / GATHER_DURATION_SEC);
       gatherProgress = 0.45 * easeOutQuart(rawT) + 0.55 * easeInOutSine(rawT);
@@ -1890,9 +2027,27 @@ function animate(now) {
       if (rawT >= 1) {
         prologueCompleted = true;
       }
-    } else if (Math.abs(gatherProgress - gatherTarget) > 0.001) {
-      gatherProgress += (gatherTarget - gatherProgress) * Math.min(1, dt * 3.2);
+    } else if (gatherAnim.active) {
+      gatherAnim.elapsed += dt;
+      const rawT = Math.min(1, gatherAnim.elapsed / gatherAnim.duration);
+      const easedT = gatherAnim.easing === 'ceremonial'
+        ? (0.45 * easeOutQuart(rawT) + 0.55 * easeInOutSine(rawT))
+        : easeInOutSine(rawT);
+      gatherProgress = THREE.MathUtils.lerp(gatherAnim.from, gatherAnim.to, easedT);
       sharedUniforms.uGather.value = gatherProgress;
+
+      if (gatherAnim.pulsePending && !gatherAnim.pulseFired && rawT >= 0.9) {
+        gatherAnim.pulseFired = true;
+        triggerBurst(new THREE.Vector3(0, TREE_BASE_Y + TREE_HEIGHT + 0.28, 0));
+        if (!userMutedAudio) audio.playSparkleChime();
+      }
+
+      if (rawT >= 1) {
+        gatherProgress = gatherAnim.to;
+        sharedUniforms.uGather.value = gatherProgress;
+        gatherAnim.active = false;
+        gatherAnim.pulsePending = false;
+      }
     }
 
     // 2. Smooth cinematic spherical camera dolly-in & settle over 5.9s (yields immediately on user drag)
