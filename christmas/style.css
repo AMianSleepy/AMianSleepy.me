@@ -963,7 +963,7 @@ body.is-immersive .art-toggle {
 /* Subtle Audio Unlock Hint Pill */
 .audio-hint-pill {
   position: fixed;
-  top: max(54px, calc(env(safe-area-inset-top) + 46px));
+  top: max(15px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 18;
@@ -1140,5 +1140,9 @@ body.is-immersive .art-toggle {
   .gesture-tip-item {
     font-size: 10px;
     padding: 3.5px 5px;
+  }
+
+  .audio-hint-pill {
+    top: max(50px, calc(env(safe-area-inset-top) + 46px));
   }
 }
