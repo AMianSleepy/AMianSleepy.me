@@ -173,24 +173,35 @@
     </div>
   </div>
 
-  <!-- Headless Air Gesture HUD (Status pill + ? toggle + auto-fading legend) -->
-  <div class="gesture-hud" id="gesture-hud" hidden>
-    <div class="gesture-status-row">
-      <div class="gesture-pill" id="gesture-pill" role="status" aria-live="polite"></div>
-      <button type="button" class="gesture-help-btn" id="btn-gesture-help" aria-expanded="false" title="查看或隐藏手势说明">?</button>
+  <!-- Compact Dark Frosted Air-Gesture Pane (Skeleton Wireframe + Status + Cheat-Sheet) -->
+  <aside class="gesture-hud" id="gesture-hud" aria-label="隔空手势控制面板" hidden>
+    <div class="gesture-pane-header">
+      <div class="gesture-pane-title-wrap">
+        <span class="gesture-live-dot" aria-hidden="true"></span>
+        <span class="gesture-pill" id="gesture-pill" role="status" aria-live="polite">隔空手势</span>
+      </div>
+      <button type="button" class="gesture-help-btn" id="btn-gesture-help" aria-expanded="true" aria-label="收起或展开手势提示窗" title="收起 / 展开手势提示窗">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
     </div>
-    <div class="gesture-legend" id="gesture-legend" hidden>
-      <span>👋 旋转</span>
-      <span class="legend-sep">·</span>
-      <span>🖐 散开</span>
-      <span class="legend-sep">·</span>
-      <span>✊ 聚树</span>
-      <span class="legend-sep">·</span>
-      <span>🤏 缩放</span>
-      <span class="legend-sep">·</span>
-      <span>✌️ 礼花彩蛋</span>
+
+    <div class="gesture-pane-body" id="gesture-legend">
+      <div class="gesture-stage-box">
+        <canvas id="gesture-skeleton" width="220" height="128" aria-hidden="true"></canvas>
+        <span class="gesture-stage-empty" id="gesture-stage-empty">将单手放入镜头视野</span>
+      </div>
+
+      <div class="gesture-cheatsheet" aria-label="手势操作说明">
+        <div class="gesture-tip-item" data-gesture="move"><span>👋</span><span>移动旋转</span></div>
+        <div class="gesture-tip-item" data-gesture="open"><span>🖐</span><span>张掌散开</span></div>
+        <div class="gesture-tip-item" data-gesture="fist"><span>✊</span><span>握拳成树</span></div>
+        <div class="gesture-tip-item" data-gesture="pinch"><span>🤏</span><span>捏合缩放</span></div>
+        <div class="gesture-tip-item is-wide" data-gesture="victory"><span>✌️</span><span>比耶 · 超新星礼花彩蛋</span></div>
+      </div>
     </div>
-  </div>
+  </aside>
 
   <!-- Subtle Audio Autoplay Hint (only shown if browser blocks autoplay until first touch) -->
   <div class="audio-hint-pill" id="audio-hint-pill" hidden>

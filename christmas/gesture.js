@@ -1,5 +1,5 @@
 // Air Gesture Controller using MediaPipe HandLandmarker (lazy-loaded on demand)
-// Pure headless mode: no video preview window shown on screen.
+// Pure headless camera input: emits optional skeleton landmarks to the dark gesture pane.
 
 function dist2D(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -117,6 +117,7 @@ export class AirGestureController {
     this.lastPinch = null;
 
     // Gesture hysteresis & cooldown
+    this.hasHand = false;
     this.currentGesture = 'none';
     this.pendingGesture = 'none';
     this.pendingFrames = 0;
@@ -265,6 +266,7 @@ export class AirGestureController {
 
   resetTrackingState() {
     this.lastVideoTime = -1;
+    this.hasHand = false;
     this.smoothPalmX = null;
     this.smoothPalmY = null;
     this.smoothPinch = null;
@@ -296,6 +298,7 @@ export class AirGestureController {
     this.loading = false;
     this.cleanupStream();
     this.resetTrackingState();
+    this.callbacks.onLandmarks?.(null, 'off');
     this.callbacks.onStatus?.('off', '');
   }
 
@@ -415,6 +418,8 @@ export class AirGestureController {
       this.smoothPinch = null;
       this.lastPinch = null;
     }
+
+    this.callbacks.onLandmarks?.(lm, this.currentGesture);
   }
 
   loop() {
@@ -429,16 +434,23 @@ export class AirGestureController {
     try {
       const result = this.landmarker.detectForVideo(this.video, now);
       if (result.landmarks && result.landmarks.length > 0) {
+        this.hasHand = true;
         this.processLandmarks(result.landmarks[0], now);
-      } else if (this.currentGesture !== 'none') {
-        this.currentGesture = 'none';
-        this.pendingGesture = 'none';
-        this.pendingFrames = 0;
-        this.smoothPalmX = null;
-        this.smoothPalmY = null;
-        this.smoothPinch = null;
-        this.lastPinch = null;
-        this.callbacks.onStatus?.('ready', '👋 请将单手放入镜头前');
+      } else {
+        if (this.hasHand) {
+          this.hasHand = false;
+          this.callbacks.onLandmarks?.(null, 'none');
+        }
+        if (this.currentGesture !== 'none') {
+          this.currentGesture = 'none';
+          this.pendingGesture = 'none';
+          this.pendingFrames = 0;
+          this.smoothPalmX = null;
+          this.smoothPalmY = null;
+          this.smoothPinch = null;
+          this.lastPinch = null;
+          this.callbacks.onStatus?.('ready', '👋 请将单手放入镜头前');
+        }
       }
     } catch {
       // Ignore transient frame inference errors

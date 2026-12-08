@@ -162,12 +162,13 @@ body.is-immersive .top-bar > * {
   pointer-events: none;
 }
 
-body.is-immersive .gesture-hud,
 body.is-immersive .audio-hint-pill {
   opacity: 0;
+  animation: none;
   pointer-events: none;
 }
 
+body.is-immersive .art-dock.is-revealed .art-toggle,
 body.is-immersive .art-toggle {
   opacity: 0;
   animation: none;
@@ -738,129 +739,225 @@ body.is-immersive .art-toggle {
   color: #111;
 }
 
-/* Headless Air Gesture HUD (Status pill + ? button + auto-fading legend) */
+/* Compact Dark Frosted Air-Gesture Pane ("黑窗格") */
 .gesture-hud {
   position: fixed;
-  top: max(54px, calc(env(safe-area-inset-top) + 46px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 19;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-  max-width: calc(100vw - 24px);
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  z-index: 22;
+  width: 244px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(6, 10, 20, 0.80);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.58), 0 0 22px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  pointer-events: auto;
+  transition: opacity 0.3s ease, border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
 }
 
 .gesture-hud[hidden] {
   display: none;
 }
 
-.gesture-status-row {
-  display: inline-flex;
+.gesture-hud.is-collapsed,
+.gesture-hud.is-loading,
+.gesture-hud.is-error {
+  width: auto;
+  max-width: min(340px, calc(100vw - 28px));
+  border-radius: 999px;
+}
+
+.gesture-hud.is-error {
+  border-color: rgba(248, 113, 113, 0.45);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 0 18px rgba(248, 113, 113, 0.18);
+}
+
+.gesture-pane-header {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+}
+
+.gesture-hud.is-collapsed .gesture-pane-header,
+.gesture-hud.is-loading .gesture-pane-header,
+.gesture-hud.is-error .gesture-pane-header {
+  padding: 7px 12px;
+}
+
+.gesture-pane-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.gesture-live-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
+  animation: gestureDotPulse 2s ease-in-out infinite;
+}
+
+.gesture-hud.is-loading .gesture-live-dot {
+  background: #fbbf24;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.65);
+}
+
+.gesture-hud.is-error .gesture-live-dot {
+  background: #f87171;
+  box-shadow: 0 0 10px rgba(248, 113, 113, 0.65);
+  animation: none;
+}
+
+@keyframes gestureDotPulse {
+  0%, 100% { opacity: 0.65; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.15); }
 }
 
 .gesture-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--accent-soft);
-  background: rgba(10, 16, 32, 0.62);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   color: rgba(248, 250, 252, 0.94);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   white-space: nowrap;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 0 18px var(--accent-soft);
-}
-
-.gesture-hud.is-error .gesture-status-row {
-  width: 100%;
-  justify-content: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gesture-hud.is-error .gesture-pill,
 .gesture-hud.is-loading .gesture-pill {
-  max-width: calc(100vw - 56px);
   white-space: normal;
-  line-height: 1.45;
-  text-align: center;
+  line-height: 1.4;
 }
 
 .gesture-help-btn {
+  flex: none;
   pointer-events: auto;
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(10, 16, 32, 0.62);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  color: rgba(248, 250, 252, 0.8);
-  font-size: 12px;
-  font-weight: 600;
-  font-family: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(248, 250, 252, 0.78);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease, transform 0.25s ease;
 }
 
-.gesture-help-btn:hover,
-.gesture-help-btn[aria-expanded="true"] {
+.gesture-help-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
-  transform: scale(1.06);
+  background: rgba(255, 255, 255, 0.12);
 }
 
-.gesture-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(9, 14, 28, 0.56);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  color: rgba(241, 245, 249, 0.84);
-  font-size: 11.5px;
-  letter-spacing: 0.01em;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+.gesture-help-btn svg {
+  transition: transform 0.25s ease;
 }
 
-.gesture-legend[hidden] {
+.gesture-hud.is-collapsed .gesture-help-btn svg {
+  transform: rotate(180deg);
+}
+
+.gesture-hud.is-loading .gesture-help-btn,
+.gesture-hud.is-error .gesture-help-btn {
   display: none;
 }
 
-.gesture-legend.is-visible {
-  opacity: 1;
-  transform: translateY(0);
+.gesture-pane-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 0 10px 10px;
 }
 
-.legend-sep {
-  opacity: 0.35;
+.gesture-hud.is-collapsed .gesture-pane-body,
+.gesture-hud.is-loading .gesture-pane-body,
+.gesture-hud.is-error .gesture-pane-body {
+  display: none;
 }
 
-body.has-gesture .audio-hint-pill {
-  top: max(96px, calc(env(safe-area-inset-top) + 88px));
+.gesture-stage-box {
+  position: relative;
+  width: 100%;
+  height: 124px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background:
+    radial-gradient(circle at 50% 54%, rgba(255, 255, 255, 0.045), transparent 68%),
+    rgba(3, 6, 14, 0.92);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-body.has-gesture-legend .audio-hint-pill {
-  top: max(132px, calc(env(safe-area-inset-top) + 124px));
+#gesture-skeleton {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.gesture-stage-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  text-align: center;
+  color: rgba(226, 232, 240, 0.44);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.gesture-stage-empty[hidden] {
+  display: none;
+}
+
+.gesture-cheatsheet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.gesture-tip-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.035);
+  color: rgba(226, 232, 240, 0.78);
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.gesture-tip-item.is-wide {
+  grid-column: span 2;
+  justify-content: center;
+}
+
+.gesture-tip-item.is-active {
+  border-color: var(--accent-soft);
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+  box-shadow: 0 0 14px var(--accent-soft);
 }
 
 /* Subtle Audio Unlock Hint Pill */
@@ -1001,5 +1098,47 @@ body.has-gesture-legend .audio-hint-pill {
 
   .form-row-2 {
     grid-template-columns: 1fr;
+  }
+
+  .gesture-hud {
+    top: max(50px, calc(env(safe-area-inset-top) + 46px));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: auto;
+    width: 188px;
+    border-radius: 13px;
+  }
+
+  body.is-immersive .gesture-hud {
+    top: max(48px, calc(env(safe-area-inset-top) + 44px));
+  }
+
+  .gesture-hud.is-collapsed,
+  .gesture-hud.is-loading,
+  .gesture-hud.is-error {
+    width: auto;
+    max-width: calc(100vw - 24px);
+  }
+
+  .gesture-pane-header {
+    padding: 7px 9px;
+  }
+
+  .gesture-pane-body {
+    gap: 6px;
+    padding: 0 8px 8px;
+  }
+
+  .gesture-stage-box {
+    height: 70px;
+    border-radius: 9px;
+  }
+
+  .gesture-cheatsheet {
+    gap: 4px;
+  }
+
+  .gesture-tip-item {
+    font-size: 10px;
+    padding: 3.5px 5px;
   }
 }

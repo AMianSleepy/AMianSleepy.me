@@ -86,6 +86,9 @@ const gestureHud = document.getElementById('gesture-hud');
 const gesturePill = document.getElementById('gesture-pill');
 const btnGestureHelp = document.getElementById('btn-gesture-help');
 const gestureLegend = document.getElementById('gesture-legend');
+const gestureSkeleton = document.getElementById('gesture-skeleton');
+const gestureStageEmpty = document.getElementById('gesture-stage-empty');
+const gestureTipItems = document.querySelectorAll('.gesture-tip-item[data-gesture]');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnExitImmersive = document.getElementById('btn-exit-immersive');
 const btnCustomize = document.getElementById('btn-customize');
@@ -149,6 +152,7 @@ function showGestureError(text) {
   if (gestureHud) {
     gestureHud.hidden = false;
     gestureHud.classList.remove('is-loading');
+    gestureHud.classList.remove('is-collapsed');
     gestureHud.classList.add('is-error');
   }
   if (gesturePill) gesturePill.textContent = text;
@@ -1434,51 +1438,135 @@ function zoomBy(scaleFactor) {
 }
 
 let prologueCompleted = false;
-let legendHideTimer = null;
-let legendAutoShown = false;
+let gesturePaneCollapsed = false;
+let lastGestureLandmarks = null;
+let lastGestureName = 'none';
 
-function showGestureLegend(autoFadeMs = 0) {
-  if (!gestureLegend || !btnGestureHelp) return;
-  if (legendHideTimer) {
-    clearTimeout(legendHideTimer);
-    legendHideTimer = null;
-  }
-  gestureLegend.hidden = false;
-  document.body.classList.add('has-gesture-legend');
-  btnGestureHelp.setAttribute('aria-expanded', 'true');
-  window.requestAnimationFrame(() => {
-    gestureLegend.classList.add('is-visible');
+const HAND_SKELETON_CONNECTIONS = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [17, 18], [18, 19], [19, 20],
+  [0, 17]
+];
+const HAND_FINGERTIPS = new Set([4, 8, 12, 16, 20]);
+
+function highlightActiveGestureTip(gestureName) {
+  gestureTipItems.forEach((item) => {
+    item.classList.toggle('is-active', item.dataset.gesture === gestureName);
   });
-
-  if (autoFadeMs > 0) {
-    legendHideTimer = window.setTimeout(() => {
-      hideGestureLegend();
-    }, autoFadeMs);
-  }
 }
 
-function hideGestureLegend() {
-  if (!gestureLegend || !btnGestureHelp) return;
-  if (legendHideTimer) {
-    clearTimeout(legendHideTimer);
-    legendHideTimer = null;
+function drawGestureSkeleton(landmarks, gestureName = 'none') {
+  lastGestureLandmarks = landmarks || null;
+  lastGestureName = gestureName || 'none';
+  if (!gestureSkeleton) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = gestureSkeleton.clientWidth || 220;
+  const h = gestureSkeleton.clientHeight || 124;
+  const targetW = Math.round(w * dpr);
+  const targetH = Math.round(h * dpr);
+  if (gestureSkeleton.width !== targetW || gestureSkeleton.height !== targetH) {
+    gestureSkeleton.width = targetW;
+    gestureSkeleton.height = targetH;
   }
-  gestureLegend.classList.remove('is-visible');
-  btnGestureHelp.setAttribute('aria-expanded', 'false');
-  document.body.classList.remove('has-gesture-legend');
-  window.setTimeout(() => {
-    if (!gestureLegend.classList.contains('is-visible')) {
-      gestureLegend.hidden = true;
+
+  const ctx2d = gestureSkeleton.getContext('2d');
+  if (!ctx2d) return;
+
+  ctx2d.save();
+  ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx2d.clearRect(0, 0, w, h);
+
+  const theme = THEMES[currentCard.theme] || THEMES.gold;
+
+  // Subtle dark HUD corner reticle marks
+  ctx2d.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx2d.lineWidth = 1;
+  const m = 8;
+  const arm = 8;
+  [
+    [m, m + arm, m, m, m + arm, m],
+    [w - m - arm, m, w - m, m, w - m, m + arm],
+    [m, h - m - arm, m, h - m, m + arm, h - m],
+    [w - m - arm, h - m, w - m, h - m, w - m, h - m - arm]
+  ].forEach(([x1, y1, x2, y2, x3, y3]) => {
+    ctx2d.beginPath();
+    ctx2d.moveTo(x1, y1);
+    ctx2d.lineTo(x2, y2);
+    ctx2d.lineTo(x3, y3);
+    ctx2d.stroke();
+  });
+
+  if (!landmarks || landmarks.length < 21) {
+    if (gestureStageEmpty) gestureStageEmpty.hidden = false;
+    ctx2d.restore();
+    return;
+  }
+
+  if (gestureStageEmpty) gestureStageEmpty.hidden = true;
+
+  const padX = 14;
+  const padY = 12;
+  const mapPoint = (pt) => ({
+    x: padX + (1 - pt.x) * (w - padX * 2),
+    y: padY + pt.y * (h - padY * 2)
+  });
+  const pts = landmarks.map(mapPoint);
+
+  const strokeColor = gestureName === 'victory' ? '#fde047' : theme.accent;
+
+  ctx2d.lineCap = 'round';
+  ctx2d.lineJoin = 'round';
+  ctx2d.strokeStyle = strokeColor;
+  ctx2d.shadowColor = strokeColor;
+  ctx2d.shadowBlur = 8;
+  ctx2d.lineWidth = 1.8;
+
+  ctx2d.beginPath();
+  HAND_SKELETON_CONNECTIONS.forEach(([a, b]) => {
+    ctx2d.moveTo(pts[a].x, pts[a].y);
+    ctx2d.lineTo(pts[b].x, pts[b].y);
+  });
+  ctx2d.stroke();
+
+  ctx2d.shadowBlur = 10;
+  pts.forEach((p, idx) => {
+    const isTip = HAND_FINGERTIPS.has(idx);
+    const isWrist = idx === 0;
+    const radius = isTip ? 3.1 : (isWrist ? 2.8 : 2.0);
+    ctx2d.beginPath();
+    ctx2d.arc(p.x, p.y, radius, 0, Math.PI * 2);
+    ctx2d.fillStyle = isTip ? '#ffffff' : strokeColor;
+    ctx2d.fill();
+    if (isTip) {
+      ctx2d.lineWidth = 1.2;
+      ctx2d.strokeStyle = strokeColor;
+      ctx2d.stroke();
     }
-  }, 560);
+  });
+
+  ctx2d.restore();
+}
+
+function syncGesturePaneCollapseUi() {
+  if (!gestureHud || !btnGestureHelp) return;
+  gestureHud.classList.toggle('is-collapsed', gesturePaneCollapsed);
+  btnGestureHelp.setAttribute('aria-expanded', String(!gesturePaneCollapsed));
+  if (!gesturePaneCollapsed) {
+    window.requestAnimationFrame(() => {
+      drawGestureSkeleton(lastGestureLandmarks, lastGestureName);
+    });
+  }
 }
 
 if (btnGestureHelp) {
   btnGestureHelp.addEventListener('click', (e) => {
     e.stopPropagation();
-    const isVisible = gestureLegend && gestureLegend.classList.contains('is-visible');
-    if (isVisible) hideGestureLegend();
-    else showGestureLegend(0);
+    gesturePaneCollapsed = !gesturePaneCollapsed;
+    syncGesturePaneCollapseUi();
   });
 }
 
@@ -1614,13 +1702,14 @@ const gesture = new AirGestureController({
   onStatus: (state, text) => {
     if (state === 'off') {
       clearGestureModelHintTimer();
-      legendAutoShown = false;
-      hideGestureLegend();
+      highlightActiveGestureTip('none');
+      drawGestureSkeleton(null, 'off');
       document.body.classList.remove('has-gesture');
       if (gestureHud) {
         gestureHud.hidden = true;
         gestureHud.classList.remove('is-loading');
         gestureHud.classList.remove('is-error');
+        gestureHud.classList.remove('is-collapsed');
       }
       if (btnGesture) {
         btnGesture.disabled = false;
@@ -1633,8 +1722,8 @@ const gesture = new AirGestureController({
     }
 
     if (state === 'error') {
-      legendAutoShown = false;
-      hideGestureLegend();
+      highlightActiveGestureTip('none');
+      drawGestureSkeleton(null, 'error');
       showGestureError(text);
       return;
     }
@@ -1644,6 +1733,9 @@ const gesture = new AirGestureController({
       gestureHud.hidden = false;
       gestureHud.classList.remove('is-error');
       gestureHud.classList.toggle('is-loading', state === 'loading');
+      if (state === 'ready') {
+        gestureHud.classList.toggle('is-collapsed', gesturePaneCollapsed);
+      }
     }
     if (gesturePill) gesturePill.textContent = text;
     clearGestureModelHintTimer();
@@ -1664,9 +1756,18 @@ const gesture = new AirGestureController({
       btnGesture.classList.toggle('is-active', state !== 'loading');
     }
 
-    if (state === 'ready' && !legendAutoShown) {
-      legendAutoShown = true;
-      showGestureLegend(6200);
+    if (state === 'ready') {
+      highlightActiveGestureTip('none');
+      syncGesturePaneCollapseUi();
+    }
+  },
+  onLandmarks: (landmarks, gestureName) => {
+    highlightActiveGestureTip(gestureName);
+    if (!gesturePaneCollapsed) {
+      drawGestureSkeleton(landmarks, gestureName);
+    } else {
+      lastGestureLandmarks = landmarks || null;
+      lastGestureName = gestureName || 'none';
     }
   },
   onOrbit: (dTheta, dPhi) => {
