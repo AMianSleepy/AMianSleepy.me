@@ -1,4 +1,4 @@
-import * as THREE from './vendor/three-bundle.js?v=20261209b';
+import * as THREE from './vendor/three-bundle.js?v=20261209c';
 
 // Cinema Environment & 6-Stage Opening Sequence Builders (GPU ShaderMaterial + Pre-allocated Pools)
 

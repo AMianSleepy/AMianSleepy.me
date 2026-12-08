@@ -8,9 +8,24 @@ function dist2D(a, b) {
 export const GESTURE_MODEL_HINT_DELAY_MS = 3000;
 export const MOBILE_VIEWPORT_WIDTH = 768;
 
-const GESTURE_OPERATION_TIMEOUT_MS = 15000;
-const LANDMARKER_INITIALIZATION_TIMEOUT_MS = 30000;
+const CAMERA_TIMEOUT_MS = 20000;
+const DOWNLOAD_STALL_TIMEOUT_MS = 25000;
+const DOWNLOAD_MAX_TIMEOUT_MS = 180000;
+const ENGINE_INIT_TIMEOUT_MS = 35000;
 const VICTORY_DEBOUNCE_MS = 180;
+const GESTURE_CACHE_NAME = 'christmas-gesture-v1';
+
+const MEDIAPIPE_WASM_DIR = './vendor/mediapipe/wasm';
+const MEDIAPIPE_BUNDLE_URL = './vendor/mediapipe/vision_bundle.mjs';
+const MEDIAPIPE_WASM_JS_URL = './vendor/mediapipe/wasm/vision_wasm_internal.js';
+const MEDIAPIPE_WASM_BIN_URL = './vendor/mediapipe/wasm/vision_wasm_internal.wasm';
+const MEDIAPIPE_TASK_URL = './vendor/mediapipe/hand_landmarker.task';
+
+const EXPECTED_ASSET_BYTES = {
+  wasmJs: 336957,
+  wasmBin: 14936533,
+  task: 7819105
+};
 
 function createGestureError(code, message) {
   const error = new Error(message);
@@ -54,6 +69,131 @@ function withTimeout(operation, timeoutMs, code, message, onLateValue) {
   });
 }
 
+async function openGestureCacheSafe() {
+  try {
+    if (typeof window !== 'undefined' && 'caches' in window && window.caches) {
+      return await window.caches.open(GESTURE_CACHE_NAME);
+    }
+  } catch {
+    // Ignore Cache API errors in Incognito or locked WebViews
+  }
+  return null;
+}
+
+async function fetchAssetWithProgress(url, { fallbackBytes, signal, onProgress, cache } = {}) {
+  if (signal && signal.aborted) {
+    throw createGestureError('GESTURE_ABORTED', '已取消加载');
+  }
+
+  // Try persisted Cache API first for instant reload beyond GitHub Pages 10-min Cache-Control
+  if (cache) {
+    try {
+      const cachedRes = await cache.match(url);
+      if (cachedRes && cachedRes.ok) {
+        const buf = await cachedRes.arrayBuffer();
+        if (buf.byteLength > 0) {
+          onProgress?.(buf.byteLength, buf.byteLength);
+          return buf;
+        }
+      }
+    } catch {
+      // Fallback directly to network fetch
+    }
+  }
+
+  const reqController = new AbortController();
+  let stallTimer = 0;
+  let maxTimer = 0;
+  let timedOutReason = '';
+
+  const onParentAbort = () => reqController.abort();
+  if (signal) signal.addEventListener('abort', onParentAbort, { once: true });
+
+  const resetStallTimer = () => {
+    if (stallTimer) window.clearTimeout(stallTimer);
+    stallTimer = window.setTimeout(() => {
+      timedOutReason = 'STALL';
+      reqController.abort();
+    }, DOWNLOAD_STALL_TIMEOUT_MS);
+  };
+
+  maxTimer = window.setTimeout(() => {
+    timedOutReason = 'MAX';
+    reqController.abort();
+  }, DOWNLOAD_MAX_TIMEOUT_MS);
+
+  resetStallTimer();
+
+  try {
+    const response = await fetch(url, { signal: reqController.signal, credentials: 'same-origin' });
+    if (!response.ok) {
+      throw createGestureError('MODEL_LOAD_FAILED', `手势资源加载失败 (${response.status})`);
+    }
+
+    const headerLen = Number(response.headers.get('content-length') || 0);
+    const totalBytes = headerLen > 0 ? headerLen : (fallbackBytes || 0);
+
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      const buf = await response.arrayBuffer();
+      onProgress?.(buf.byteLength, Math.max(totalBytes, buf.byteLength));
+      if (cache && buf.byteLength > 0) {
+        try {
+          const contentType = response.headers.get('content-type') || 'application/octet-stream';
+          await cache.put(url, new Response(buf.slice(0), { headers: { 'Content-Type': contentType } }));
+        } catch {
+          // Ignore Cache API quota errors
+        }
+      }
+      return buf;
+    }
+
+    const reader = response.body.getReader();
+    const chunks = [];
+    let received = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      resetStallTimer();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+        received += value.byteLength;
+        onProgress?.(received, Math.max(totalBytes, received));
+      }
+    }
+
+    const combined = new Uint8Array(received);
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      combined.set(chunks[i], offset);
+      offset += chunks[i].byteLength;
+    }
+
+    if (cache && received > 0) {
+      try {
+        const contentType = response.headers.get('content-type') || 'application/octet-stream';
+        await cache.put(url, new Response(combined.slice(0), { headers: { 'Content-Type': contentType } }));
+      } catch {
+        // Ignore Cache API quota errors
+      }
+    }
+    return combined.buffer;
+  } catch (err) {
+    if (signal && signal.aborted) {
+      throw createGestureError('GESTURE_ABORTED', '已取消加载');
+    }
+    if (timedOutReason === 'STALL' || timedOutReason === 'MAX') {
+      throw createGestureError('MODEL_TIMEOUT', '手势模型下载超时，请检查网络后重试');
+    }
+    if (err && err.code) throw err;
+    throw createGestureError('MODEL_LOAD_FAILED', (err && err.message) || '模型下载失败');
+  } finally {
+    if (stallTimer) window.clearTimeout(stallTimer);
+    if (maxTimer) window.clearTimeout(maxTimer);
+    if (signal) signal.removeEventListener('abort', onParentAbort);
+  }
+}
+
 export function getGestureEnvironmentError() {
   if (!window.isSecureContext) {
     return createGestureError(
@@ -81,8 +221,11 @@ function getGestureErrorMessage(error) {
   if (reason.code === 'CAMERA_TIMEOUT') {
     return '等待摄像头响应超时，请检查摄像头权限后重试';
   }
+  if (reason.code === 'GESTURE_ABORTED') {
+    return '已取消手势加载';
+  }
   if (reason.code === 'MODEL_TIMEOUT') {
-    return '手势模型加载超时，请检查网络后重试';
+    return '手势模型下载或初始化超时，请检查网络后重试';
   }
   if (reason.name === 'NotAllowedError' || reason.name === 'SecurityError') {
     return '摄像头权限被拒绝，请在浏览器设置中允许摄像头后重试';
@@ -110,6 +253,8 @@ export class AirGestureController {
     this.rafId = 0;
     this.lastVideoTime = -1;
     this.enableAttemptId = 0;
+    this.abortController = null;
+    this.cachedTaskBuffer = null;
 
     // Smoothed tracking state
     this.smoothPalmX = null;
@@ -127,27 +272,106 @@ export class AirGestureController {
     this.lastPulseAt = 0;
   }
 
-  async ensureLandmarker() {
+  async ensureLandmarker(signal) {
     if (this.landmarker) return this.landmarker;
 
-    const initialization = async () => {
-      const vision = await import('./vendor/mediapipe/vision_bundle.mjs');
-      const fileset = await vision.FilesetResolver.forVisionTasks('./vendor/mediapipe/wasm');
-      const baseOpts = { modelAssetPath: './vendor/mediapipe/hand_landmarker.task' };
-      const createWithDelegate = (delegate) =>
+    const cache = await openGestureCacheSafe();
+    const progressState = {
+      wasmJs: { loaded: 0, total: EXPECTED_ASSET_BYTES.wasmJs },
+      wasmBin: { loaded: 0, total: EXPECTED_ASSET_BYTES.wasmBin },
+      task: { loaded: 0, total: EXPECTED_ASSET_BYTES.task }
+    };
+    let lastReportedPct = -1;
+
+    const reportDownloadProgress = () => {
+      if (signal && signal.aborted) return;
+      const loaded = progressState.wasmJs.loaded + progressState.wasmBin.loaded + progressState.task.loaded;
+      const total = Math.max(1, progressState.wasmJs.total + progressState.wasmBin.total + progressState.task.total);
+      const pct = Math.min(99, Math.floor((loaded / total) * 100));
+      if (pct !== lastReportedPct && (pct === 0 || pct - lastReportedPct >= 3 || pct >= 98)) {
+        lastReportedPct = pct;
+        this.callbacks.onStatus?.('loading', `正在加载手势模型 ${pct}%...`);
+      }
+    };
+
+    try {
+      const bundlePromise = import(MEDIAPIPE_BUNDLE_URL);
+      const wasmJsPromise = fetchAssetWithProgress(MEDIAPIPE_WASM_JS_URL, {
+        fallbackBytes: EXPECTED_ASSET_BYTES.wasmJs,
+        signal,
+        cache,
+        onProgress: (l, t) => {
+          progressState.wasmJs.loaded = l;
+          progressState.wasmJs.total = Math.max(t, l);
+          reportDownloadProgress();
+        }
+      });
+      const wasmBinPromise = fetchAssetWithProgress(MEDIAPIPE_WASM_BIN_URL, {
+        fallbackBytes: EXPECTED_ASSET_BYTES.wasmBin,
+        signal,
+        cache,
+        onProgress: (l, t) => {
+          progressState.wasmBin.loaded = l;
+          progressState.wasmBin.total = Math.max(t, l);
+          reportDownloadProgress();
+        }
+      });
+      const taskPromise = this.cachedTaskBuffer
+        ? Promise.resolve(this.cachedTaskBuffer)
+        : fetchAssetWithProgress(MEDIAPIPE_TASK_URL, {
+            fallbackBytes: EXPECTED_ASSET_BYTES.task,
+            signal,
+            cache,
+            onProgress: (l, t) => {
+              progressState.task.loaded = l;
+              progressState.task.total = Math.max(t, l);
+              reportDownloadProgress();
+            }
+          });
+
+      const [vision, , wasmBinBuffer, taskBuffer] = await Promise.all([
+        bundlePromise,
+        wasmJsPromise,
+        wasmBinPromise,
+        taskPromise
+      ]);
+
+      if (signal && signal.aborted) {
+        throw createGestureError('GESTURE_ABORTED', '已取消加载');
+      }
+      this.cachedTaskBuffer = taskBuffer;
+      this.callbacks.onStatus?.('loading', '正在初始化手势引擎...');
+
+      const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_DIR);
+      let wasmBlobUrl = '';
+      if (wasmBinBuffer && wasmBinBuffer.byteLength > 0 && typeof URL.createObjectURL === 'function') {
+        try {
+          wasmBlobUrl = URL.createObjectURL(new Blob([wasmBinBuffer], { type: 'application/wasm' }));
+        } catch {
+          wasmBlobUrl = '';
+        }
+      }
+
+      const createWithDelegate = (delegate, customWasmPath) =>
         withTimeout(
           () =>
-            vision.HandLandmarker.createFromOptions(fileset, {
-              baseOptions: { ...baseOpts, delegate },
-              runningMode: 'VIDEO',
-              numHands: 1,
-              minHandDetectionConfidence: 0.55,
-              minHandPresenceConfidence: 0.55,
-              minTrackingConfidence: 0.55
-            }),
-          GESTURE_OPERATION_TIMEOUT_MS,
+            vision.HandLandmarker.createFromOptions(
+              customWasmPath ? { ...fileset, wasmBinaryPath: customWasmPath } : fileset,
+              {
+                baseOptions: {
+                  modelAssetBuffer: new Uint8Array(taskBuffer.slice(0)),
+                  delegate
+                },
+                runningMode: 'VIDEO',
+                numHands: 1,
+                minHandDetectionConfidence: 0.55,
+                minHandPresenceConfidence: 0.55,
+                minTrackingConfidence: 0.55
+              }
+            ),
+          ENGINE_INIT_TIMEOUT_MS,
           'MODEL_TIMEOUT',
-          '单次手势模型创建超时',
+          '单次手势模型初始化超时',
           closeLandmarker
         );
 
@@ -155,24 +379,44 @@ export class AirGestureController {
         /Android|Mobile/i.test(navigator.userAgent || '') ||
         window.innerWidth < MOBILE_VIEWPORT_WIDTH;
 
-      if (preferCpu) return createWithDelegate('CPU');
-      try {
-        return await createWithDelegate('GPU');
-      } catch {
-        return createWithDelegate('CPU');
-      }
-    };
+      const primary = preferCpu ? 'CPU' : 'GPU';
+      const secondary = preferCpu ? 'GPU' : 'CPU';
 
-    try {
-      this.landmarker = await withTimeout(
-        initialization,
-        LANDMARKER_INITIALIZATION_TIMEOUT_MS,
-        'MODEL_TIMEOUT',
-        '手势模型整体初始化超时',
-        closeLandmarker
-      );
+      const tryCreate = async (delegate) => {
+        if (wasmBlobUrl) {
+          try {
+            return await createWithDelegate(delegate, wasmBlobUrl);
+          } catch (blobErr) {
+            if (blobErr && (blobErr.code === 'MODEL_TIMEOUT' || blobErr.code === 'GESTURE_ABORTED')) {
+              throw blobErr;
+            }
+          }
+        }
+        return createWithDelegate(delegate, '');
+      };
+
+      try {
+        try {
+          this.landmarker = await tryCreate(primary);
+        } catch (primaryErr) {
+          if (primaryErr && (primaryErr.code === 'MODEL_TIMEOUT' || primaryErr.code === 'GESTURE_ABORTED')) {
+            throw primaryErr;
+          }
+          this.landmarker = await tryCreate(secondary);
+        }
+      } finally {
+        if (wasmBlobUrl) {
+          try {
+            URL.revokeObjectURL(wasmBlobUrl);
+          } catch {
+            // Ignore revoke error
+          }
+        }
+      }
     } catch (error) {
-      if (error && error.code === 'MODEL_TIMEOUT') throw error;
+      if (error && (error.code === 'MODEL_TIMEOUT' || error.code === 'GESTURE_ABORTED')) {
+        throw error;
+      }
       throw createGestureError('MODEL_LOAD_FAILED', (error && error.message) || '模型资源不可用');
     }
     return this.landmarker;
@@ -187,79 +431,90 @@ export class AirGestureController {
     }
 
     const attemptId = ++this.enableAttemptId;
+    this.abortController = new AbortController();
+    const { signal } = this.abortController;
     this.loading = true;
-    this.callbacks.onStatus?.('loading', '正在请求摄像头权限...');
+    this.callbacks.onStatus?.('loading', '正在请求摄像头并预载模型...');
 
     try {
-      const initialization = async () => {
-        const stream = await withTimeout(
-          () =>
-            navigator.mediaDevices.getUserMedia({
-              video: {
-                facingMode: 'user',
-                width: { ideal: 640 },
-                height: { ideal: 480 },
-                frameRate: { ideal: 24, max: 30 }
-              },
-              audio: false
-            }),
-          GESTURE_OPERATION_TIMEOUT_MS,
-          'CAMERA_TIMEOUT',
-          '摄像头请求超时',
-          stopMediaStream
-        );
-        if (attemptId !== this.enableAttemptId) {
-          stopMediaStream(stream);
-          return false;
-        }
-        this.stream = stream;
+      // Start camera permission request AND parallel model download immediately on user tap
+      const landmarkerPromise = this.ensureLandmarker(signal);
+      landmarkerPromise.catch(() => {});
 
-        this.callbacks.onStatus?.('loading', '正在加载本地手势模型...');
-        await this.ensureLandmarker();
-        if (attemptId !== this.enableAttemptId) return false;
-
-        const video = document.createElement('video');
-        video.setAttribute('playsinline', '');
-        video.setAttribute('autoplay', '');
-        video.muted = true;
-        video.playsInline = true;
-        video.srcObject = this.stream;
-        video.style.cssText =
-          'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
-        document.body.appendChild(video);
-        this.video = video;
-        await video.play();
-
-        if (attemptId !== this.enableAttemptId) {
-          this.cleanupStream();
-          return false;
-        }
-        this.active = true;
-        this.loading = false;
-        this.resetTrackingState();
-        this.callbacks.onStatus?.('ready', '👋 请将单手放入镜头前');
-        this.loop();
-        return true;
-      };
-
-      const enabled = await withTimeout(
-        initialization,
-        LANDMARKER_INITIALIZATION_TIMEOUT_MS,
-        'MODEL_TIMEOUT',
-        '手势启动总时长超时',
-        () => {
-          this.enableAttemptId++;
-          this.cleanupStream();
-        }
+      const stream = await withTimeout(
+        () =>
+          navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: 'user',
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+              frameRate: { ideal: 24, max: 30 }
+            },
+            audio: false
+          }),
+        CAMERA_TIMEOUT_MS,
+        'CAMERA_TIMEOUT',
+        '摄像头请求超时',
+        stopMediaStream
       );
-      if (!enabled) return false;
+
+      if (attemptId !== this.enableAttemptId || signal.aborted) {
+        stopMediaStream(stream);
+        return false;
+      }
+      this.stream = stream;
+
+      // Start hidden video playback immediately while user activation is still fresh on mobile WebViews
+      const video = document.createElement('video');
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
+      video.setAttribute('autoplay', '');
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = this.stream;
+      video.style.cssText =
+        'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
+      document.body.appendChild(video);
+      this.video = video;
+      try {
+        await Promise.race([
+          video.play(),
+          new Promise((resolve) => window.setTimeout(resolve, 1800))
+        ]);
+      } catch {
+        // Ignore transient play promise rejection while stream warms up
+      }
+
+      if (!this.landmarker) {
+        this.callbacks.onStatus?.('loading', '正在加载手势模型...');
+      }
+      await landmarkerPromise;
+
+      if (attemptId !== this.enableAttemptId || signal.aborted) {
+        this.cleanupStream();
+        return false;
+      }
+
+      this.active = true;
+      this.loading = false;
+      this.abortController = null;
+      this.resetTrackingState();
+      this.callbacks.onStatus?.('ready', '👋 请将单手放入镜头前');
+      this.loop();
       return true;
     } catch (err) {
+      const wasAborted = (err && err.code === 'GESTURE_ABORTED') || signal.aborted;
+      this.abortController?.abort();
+      this.abortController = null;
       this.enableAttemptId++;
       this.active = false;
       this.loading = false;
       this.cleanupStream();
       this.resetTrackingState();
+      if (wasAborted) {
+        this.callbacks.onStatus?.('off', '');
+        return false;
+      }
       const message = getGestureErrorMessage(err);
       this.callbacks.onStatus?.('error', message);
       throw createGestureError((err && err.code) || 'GESTURE_START_FAILED', message);
@@ -297,6 +552,8 @@ export class AirGestureController {
 
   disable() {
     this.enableAttemptId++;
+    this.abortController?.abort();
+    this.abortController = null;
     this.active = false;
     this.loading = false;
     this.cleanupStream();

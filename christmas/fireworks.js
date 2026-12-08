@@ -1,4 +1,4 @@
-import * as THREE from './vendor/three-bundle.js?v=20261209b';
+import * as THREE from './vendor/three-bundle.js?v=20261209c';
 
 // Pre-allocated High-Density Filament Firework Manager (Large Dandelion Starbursts + Tip Glints, Zero Per-Frame GC)
 const MAX_RAYS = 3200;

@@ -1,13 +1,13 @@
-import * as THREE from './vendor/three-bundle.js?v=20261209b';
-import { OrbitControls } from './vendor/three-bundle.js?v=20261209b';
-import { ChristmasAudio } from './audio.js?v=20261209b';
+import * as THREE from './vendor/three-bundle.js?v=20261209c';
+import { OrbitControls } from './vendor/three-bundle.js?v=20261209c';
+import { ChristmasAudio } from './audio.js?v=20261209c';
 import {
   AirGestureController,
   GESTURE_MODEL_HINT_DELAY_MS,
   MOBILE_VIEWPORT_WIDTH,
   getGestureEnvironmentError
-} from './gesture.js?v=20261209b';
-import { FireworkShowManager } from './fireworks.js?v=20261209b';
+} from './gesture.js?v=20261209c';
+import { FireworkShowManager } from './fireworks.js?v=20261209c';
 import {
   buildSkyAndAurora,
   buildDistantForest,
@@ -16,7 +16,7 @@ import {
   buildGalaxySwirlAndRing,
   buildCrownFlareAndHalo,
   buildAtmosphereExtras
-} from './scene-builders.js?v=20261209b';
+} from './scene-builders.js?v=20261209c';
 
 // Centralized 6-Stage Opening Timeline Configuration (seconds)
 const TIMELINE_CONFIG = {
@@ -1905,9 +1905,9 @@ const gesture = new AirGestureController({
     }
     if (gesturePill) gesturePill.textContent = text;
     clearGestureModelHintTimer();
-    if (state === 'loading' && text.includes('模型')) {
+    if (state === 'loading' && text.includes('模型') && !text.includes('%')) {
       gestureModelHintTimer = window.setTimeout(() => {
-        if (gesture.loading && gesturePill) {
+        if (gesture.loading && gesturePill && !gesturePill.textContent.includes('%')) {
           gesturePill.textContent = `${text} ${MODEL_LOADING_HINT_SUFFIX}`;
         }
       }, GESTURE_MODEL_HINT_DELAY_MS);
@@ -1916,7 +1916,7 @@ const gesture = new AirGestureController({
       gestureLabel.textContent = state === 'loading' ? '加载中…' : '手势开';
     }
     if (btnGesture) {
-      btnGesture.disabled = state === 'loading';
+      btnGesture.disabled = false;
       btnGesture.setAttribute('aria-pressed', String(state !== 'loading'));
       btnGesture.setAttribute('aria-busy', String(state === 'loading'));
       btnGesture.classList.toggle('is-active', state !== 'loading');
