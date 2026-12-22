@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>{{title}} - {{siteTitle}}</title>
+  <meta name="description" content="{{description}}" />
+  <link rel="canonical" href="{{canonicalUrl}}" />
+  <link rel="alternate" type="text/markdown" href="{{rawUrl}}" title="Markdown 原文" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="{{title}}" />
+  <meta property="og:description" content="{{description}}" />
+  <meta property="og:url" content="{{canonicalUrl}}" />
+  {{ogImageMeta}}
+  <script type="application/ld+json">{{jsonLd}}</script>
+  <link rel="stylesheet" href="/blog/blog.css" />
+</head>
+<body>
+  <header class="site-header">
+    <nav class="site-nav" aria-label="主导航">
+      <a href="/">首页</a>
+      <a href="/blog/">博客</a>
+      <span class="nav-spacer"></span>
+      <a class="nav-meta" href="{{rawUrl}}">Markdown 原文</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <article class="post">
+      <header class="post-header">
+        <div class="post-badges">{{badgesHtml}}</div>
+        <h1>{{title}}</h1>
+        <p class="post-meta">
+          <time datetime="{{date}}">{{dateDisplay}}</time>{{updatedHtml}}
+          · {{category}}
+          · {{wordCount}} 字
+          · 约 {{readingTimeMinutes}} 分钟阅读
+        </p>
+        {{tagsHtml}}
+      </header>
+
+      {{tocHtml}}
+
+      <div class="post-content">
+        {{contentHtml}}
+      </div>
+    </article>
+
+    {{postNavHtml}}
+    {{relatedHtml}}
+  </main>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>博客 - {{siteTitle}}</title>
+  <meta name="description" content="{{siteTitle}} 的博客文章列表。" />
+  <link rel="alternate" type="application/json" href="/blog/posts.json" title="博客索引 JSON" />
+  <link rel="alternate" type="text/plain" href="/blog/llms.txt" title="llms.txt" />
+  <link rel="stylesheet" href="/blog/blog.css" />
+</head>
+<body>
+  <header class="site-header">
+    <nav class="site-nav" aria-label="主导航">
+      <a href="/">首页</a>
+      <a href="/blog/" aria-current="page">博客</a>
+      <span class="nav-spacer"></span>
+      <a class="nav-meta" href="/blog/posts.json">JSON</a>
+      <a class="nav-meta" href="/blog/llms.txt">llms.txt</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="list-header">
+      <h1>博客</h1>
+      <p class="muted">共 {{postCount}} 篇文章 · 极简骨架模板（外观设计独立演进）</p>
+    </section>
+
+    <section class="taxonomy" aria-label="分类与标签">
+      <div class="taxonomy-row">
+        <span class="taxonomy-label">分类</span>
+        <div class="chip-list">{{categoriesHtml}}</div>
+      </div>
+      <div class="taxonomy-row">
+        <span class="taxonomy-label">标签</span>
+        <div class="chip-list">{{tagsHtml}}</div>
+      </div>
+    </section>
+
+    <ul class="post-list">
+      {{postsHtml}}
+    </ul>
+  </main>
+</body>
+</html>
