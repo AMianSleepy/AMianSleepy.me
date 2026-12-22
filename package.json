@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "gray-matter": "^4.0.3",
     "highlight.js": "^11.13.0",
     "marked": "^18.4.4",
@@ -12,7 +13,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "watch": "tsc -p tsconfig.json -w",
-    "blog:build": "node scripts/build-blog.mjs",
-    "blog:preview": "node scripts/preview-site.mjs"
+    "blog:check": "tsc -p blog/tsconfig.json",
+    "blog:build": "node blog/scripts/build.ts",
+    "blog:preview": "node blog/scripts/preview.ts"
   }
 }

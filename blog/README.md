@@ -1,21 +1,38 @@
-# 博客发布与架构说明
+# 博客模块说明
 
-本博客采用 **零门槛 Markdown → GitHub Actions → 纯静态 `_site/`** 管线，彻底解耦「内容发布」与「外观设计」。
+所有博客源码、模板、构建脚本与文档均收拢在 `blog/` 下，构建产物输出到 `_site/`（不提交回 Git），彻底解耦「内容发布」与「外观设计」。
+
+## 目录结构
+
+```text
+blog/
+├── posts/        # 源 Markdown 文章（上传 .md 到这里即可自动发布）
+├── templates/    # 极简外观模板与零 CDN 样式（未来换皮只动这里）
+├── scripts/      # TypeScript 构建与预览脚本（Node 22 原生执行）
+│   ├── types.ts
+│   ├── utils.ts
+│   ├── markdown.ts
+│   ├── render.ts
+│   ├── build.ts
+│   └── preview.ts
+├── tsconfig.json # 博客脚本严格类型检查配置（noEmit）
+└── README.md
+```
 
 ## 日常发布文章
 
-把任意 `.md` 文件上传（或 `git push`）到 `_posts/` 即可自动发布：
+把任意 `.md` 文件上传（或 `git push`）到 `blog/posts/` 即可自动发布：
 
 - **零门槛**：可不写 YAML frontmatter，也不要求 `YYYY-MM-DD-` 文件名前缀。
   - 标题：`frontmatter.title` → 首个 `# H1` → 文件名（去日期前缀）。
   - 日期：`frontmatter.date` → 文件名日期前缀 → Git 首次提交时间 → 文件修改时间。
   - 更新时间：`frontmatter.updated` → Git 最近提交时间。
   - URL：`/blog/<slug>/`（中文自动转拼音，`frontmatter.slug` 可覆盖；冲突自动加后缀并告警）。
-- **子目录自动分类**：`_posts/随笔/xxx.md` 自动归类为「随笔」，根目录归为「未分类」。
-- **草稿跳过**：`_posts/_drafts/`（任何 `_` 开头目录）或 `draft: true` 不会发布。
+- **子目录自动分类**：`blog/posts/随笔/xxx.md` 自动归类为「随笔」，根目录归为「未分类」。
+- **草稿跳过**：`blog/posts/_drafts/`（任何 `_` 开头目录）或 `draft: true` 不会发布。
 - **本地图片与交互 Demo**：
-  - 共享图片可放 `_posts/images/`，用相对路径引用（如 `../images/a.png`）。
-  - 带交互 Demo 的文章可用文件夹包：`_posts/实验/某个主题/index.md` + `demo.html` + `app.js` + `cover.png`，构建时自动拷贝到 `/blog/assets/<slug>/`。
+  - 共享图片可放 `blog/posts/images/`，用相对路径引用（如 `../images/a.png`）。
+  - 带交互 Demo 的文章可用文件夹包：`blog/posts/实验/某个主题/index.md` + `demo.html` + `app.js` + `cover.png`，构建时自动拷贝到 `/blog/assets/<slug>/`。
 
 ## 可选 Frontmatter 字段
 
@@ -37,7 +54,7 @@ series: 系列名     # 可选
 ---
 ```
 
-## 三轨输出产物（生成在 `_site/`，不提交回 Git）
+## 三轨输出产物（生成在 `_site/`）
 
 - **面向人类 / SEO**：`/blog/index.html`、`/blog/<slug>/index.html`（含 JSON-LD `BlogPosting` 与 `alternate` Markdown 链接）
 - **面向未来外观换皮**：`/blog/posts.json`（列表索引、分类/标签统计、TOC、自动关联 `related`）、`/blog/data/<slug>.json`（含渲染后 HTML）
@@ -46,6 +63,7 @@ series: 系列名     # 可选
 ## 本地命令
 
 ```bash
+npm run blog:check    # TypeScript 类型检查（tsc -p blog/tsconfig.json）
 npm run blog:build    # 构建整站到 _site/
 npm run blog:preview  # 启动本地静态预览服务（默认 http://127.0.0.1:4173）
 ```

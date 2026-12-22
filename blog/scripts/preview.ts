@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -6,7 +5,7 @@ import path from "node:path";
 const SITE_DIR = path.join(process.cwd(), "_site");
 const PORT = Number(process.env.PORT || 4173);
 
-const MIME_TYPES = {
+const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".htm": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -44,7 +43,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  let decodedPath;
+  let decodedPath: string;
   try {
     decodedPath = decodeURIComponent(reqUrl.pathname);
   } catch {
@@ -79,8 +78,7 @@ const server = http.createServer((req, res) => {
   }
 
   const ext = path.extname(filePath).toLowerCase();
-  const contentType = MIME_TYPES[ext] || "application/octet-stream";
-  res.writeHead(200, { "Content-Type": contentType });
+  res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
   fs.createReadStream(filePath).pipe(res);
 });
 
