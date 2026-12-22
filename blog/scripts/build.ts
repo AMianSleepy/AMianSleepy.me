@@ -51,6 +51,7 @@ import {
 } from "./utils.ts";
 
 const ROOT_DIR = process.cwd();
+const SITE_SRC_DIR = path.join(ROOT_DIR, "site");
 const BLOG_SRC_DIR = path.join(ROOT_DIR, "blog");
 const POSTS_DIR = path.join(BLOG_SRC_DIR, "posts");
 const TEMPLATES_DIR = path.join(BLOG_SRC_DIR, "templates");
@@ -60,28 +61,7 @@ const BLOG_ASSETS_OUT_DIR = path.join(BLOG_OUT_DIR, "assets");
 const BLOG_DATA_OUT_DIR = path.join(BLOG_OUT_DIR, "data");
 const BLOG_RAW_OUT_DIR = path.join(BLOG_OUT_DIR, "raw");
 
-const ROOT_EXCLUDES = new Set([
-  ".git",
-  ".github",
-  ".gitignore",
-  ".vscode",
-  ".vs",
-  ".idea",
-  "node_modules",
-  "_site",
-  "_posts",
-  "_layouts",
-  "_config.yml",
-  "backend",
-  "blog",
-  "scripts",
-  "package.json",
-  "package-lock.json",
-  "tsconfig.json",
-  "AMianSleepy.github.io.sln",
-  "README.md",
-  "AI_HANDOFF.md",
-]);
+const SITE_EXCLUDES = new Set(["tsconfig.json"]);
 
 const RESERVED_ASSET_DIRS = new Set([
   "images",
@@ -252,10 +232,14 @@ async function main(): Promise<void> {
 
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   ensureDir(OUT_DIR);
-  copyDirectoryFiltered(ROOT_DIR, OUT_DIR, {
-    excludeNames: ROOT_EXCLUDES,
+  copyDirectoryFiltered(SITE_SRC_DIR, OUT_DIR, {
+    excludeNames: SITE_EXCLUDES,
     excludeRelative: new Set(["assets/ts"]),
   });
+  const cnameSrc = path.join(ROOT_DIR, "CNAME");
+  if (fs.existsSync(cnameSrc)) {
+    fs.copyFileSync(cnameSrc, path.join(OUT_DIR, "CNAME"));
+  }
 
   ensureDir(BLOG_OUT_DIR);
   ensureDir(BLOG_ASSETS_OUT_DIR);

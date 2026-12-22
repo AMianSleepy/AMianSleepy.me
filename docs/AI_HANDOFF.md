@@ -6,8 +6,8 @@
 
 ## 1. 仓库定位与协作规范
 
-- **站点性质**：`AMianSleepy.me` 个人主页（静态优先），直接通过 GitHub Pages 部署（自定义域名见 [`CNAME`](CNAME)，Jekyll 配置见 [`_config.yml`](_config.yml)）。
-- **技术栈特点**：纯原生 HTML / CSS / Vanilla JS（ES Modules）+ TypeScript（仅主页部分），**无 React/Vue 等前端构建框架**；本地调试可选接入 `backend/` 下的 `.NET 8` ASP.NET Core Minimal API。
+- **站点性质**：`AMianSleepy.me` 个人主页（静态优先），通过 GitHub Actions（[`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml)）构建输出到 `_site/` 并部署至 GitHub Pages（自定义域名见 [`CNAME`](../CNAME)）。
+- **技术栈特点**：纯原生 HTML / CSS / Vanilla JS（ES Modules）+ TypeScript（主页与博客构建脚本），**无 React/Vue 等前端构建框架**；本地调试可选接入 `backend/` 下的 `.NET 8` ASP.NET Core Minimal API。
 - **Git 协作红线**：
   - 未经用户明确许可，**禁止擅自执行 `git push`**。
   - 注意检查 `git status`：用户可能有未提交的本地代码（例如 `backend/PersonalSite.Api/Endpoints/ContactEndpoints.cs`），提交前仅暂存自己负责改动的文件。
@@ -18,31 +18,36 @@
 
 ```text
 AMianSleepy.me/
-├── index.html                  # 个人主页入口（强制 <meta name="viewport" content="width=1280" />）
-├── csharp-journey.html         # 首页嵌入的 C# 成长旅程动画（通过 #journey-frame iframe 播放）
-├── resume.html                 # 简历页
-├── 炫酷仪表盘.html              # 独立前端视觉实验页
-├── blog/index.html & _posts/   # Jekyll 博客页与文章
-├── assets/
-│   ├── ts/main.ts              # 主页交互源码（编译输出到 assets/js/main.js）
-│   ├── js/main.js & resume.js  # GitHub Pages 实际加载的静态脚本
-│   └── css/{main,journey,resume}.css
-├── christmas/                  # ★ 核心重点模块：3D 粒子圣诞树交互贺卡
-│   ├── index.html
-│   ├── style.css
-│   ├── app.js                  # 主控：Three.js 场景、Shader、开局生长、沉浸全屏、手势黑窗格 UI、定制弹窗
-│   ├── audio.js                # 零外链 Web Audio API 八音盒 & 烟花音效合成器
-│   ├── fireworks.js            # 物理粒子多发烟花秀管理器（FireworkShowManager）
-│   ├── gesture.js              # MediaPipe HandLandmarker 隔空手势识别控制器
-│   └── vendor/                 # 本地离线运行时依赖（零 CDN，兼容微信/国内网络）
-│       ├── three-bundle.js     # ★ Tree-shaken Three.js 精简包（仅含特定导出符号，见第 4 节）
-│       └── mediapipe/
-│           ├── vision_bundle.mjs
-│           ├── hand_landmarker.task
-│           └── wasm/vision_wasm_internal.{js,wasm}
-├── backend/PersonalSite.Api/   # 可选 .NET 8 Minimal API 后端（含本地静态托管与 MIME 映射）
-├── package.json & tsconfig.json
-└── _config.yml                 # Jekyll exclude 配置（已排除工程文件、backend 与 AI_HANDOFF.md）
+├── .github/workflows/          # GitHub Actions 部署工作流
+├── docs/AI_HANDOFF.md          # 本文档
+├── site/                       # 主站源码（构建时原样铺回 _site/ 根路径，URL 不变）
+│   ├── index.html              # 个人主页入口（强制 <meta name="viewport" content="width=1280" />）
+│   ├── csharp-journey.html     # 首页嵌入的 C# 成长旅程动画（通过 #journey-frame iframe 播放）
+│   ├── resume.html             # 简历页
+│   ├── 炫酷仪表盘.html          # 独立前端视觉实验页
+│   ├── tsconfig.json           # 主页 TypeScript 编译配置
+│   ├── assets/
+│   │   ├── ts/main.ts          # 主页交互源码（编译输出到 site/assets/js/main.js）
+│   │   ├── js/main.js & resume.js
+│   │   └── css/{main,journey,resume}.css
+│   └── christmas/              # ★ 核心重点模块：3D 粒子圣诞树交互贺卡
+│       ├── index.html
+│       ├── style.css
+│       ├── app.js              # 主控：Three.js 场景、Shader、开局生长、沉浸全屏、手势黑窗格 UI、定制弹窗
+│       ├── audio.js            # 零外链 Web Audio API 八音盒 & 烟花音效合成器
+│       ├── fireworks.js        # 物理粒子多发烟花秀管理器（FireworkShowManager）
+│       ├── gesture.js          # MediaPipe HandLandmarker 隔空手势识别控制器
+│       └── vendor/             # 本地离线运行时依赖（零 CDN，兼容微信/国内网络）
+│           ├── three-bundle.js # ★ Tree-shaken Three.js 精简包（仅含特定导出符号，见第 4 节）
+│           └── mediapipe/
+│               ├── vision_bundle.mjs
+│               ├── hand_landmarker.task
+│               └── wasm/vision_wasm_internal.{js,wasm}
+├── blog/                       # 独立博客模块（posts/ templates/ scripts/ tsconfig.json）
+├── backend/                    # 可选 .NET 8 Minimal API 后端（含 AMianSleepy.github.io.sln）
+├── CNAME
+├── README.md
+└── package.json & package-lock.json
 ```
 
 ### 首页内嵌动画（`csharp-journey.html`）维护要点
@@ -123,7 +128,7 @@ christmas/index.html
    - 对带有 `animation: ... forwards` 或 `infinite` 的元素（如 `.art-dock.is-revealed .art-toggle` 和 `.audio-hint-pill`），仅写 `opacity: 0` 无法在 `body.is-immersive` 下隐藏，**必须同时设置 `animation: none;` 并保证选择器优先级高于显露态规则**。
 4. **静态托管与 MIME 类型要求**：
    - 本地测试时不能直接用 `file://` 双击打开（ES Modules、WASM 与 MediaPipe `.task` 模型都会被 CORS 拦截）。
-   - 使用支持 `.wasm` (`application/wasm`)、`.task` (`application/octet-stream`)、`.mjs` (`application/javascript`) 的本地 HTTP 服务（仓库内置 [`backend/PersonalSite.Api/Program.cs`](backend/PersonalSite.Api/Program.cs) 已配置好全部 MIME 映射）。
+   - 使用支持 `.wasm` (`application/wasm`)、`.task` (`application/octet-stream`)、`.mjs` (`application/javascript`) 的本地 HTTP 服务（仓库内置 [`backend/PersonalSite.Api/Program.cs`](../backend/PersonalSite.Api/Program.cs) 已配置好全部 MIME 映射，或使用 `npm run blog:preview`）。
 5. **移动端与高分屏 DPR 约束**：
    - `christmas/` 全部交互需同时兼容桌面（`1280×800`）与移动端窄屏（`390×844`），零横向滚动条（`scrollWidth <= innerWidth`）。
    - `uPixelRatio` 与 2D Canvas DPR 统一封顶在 `2`，防止部分 3x 屏幕移动端出现显存/帧率过载。
@@ -134,22 +139,28 @@ christmas/index.html
 
 ### 启动本地预览服务
 ```powershell
-# 方式 A：使用 .NET 8 后端同时托管静态站点与 /api/contact（推荐）
+# 方式 A：使用 .NET 8 后端同时托管 site/ 静态站点与 /api/contact
 dotnet run --project backend/PersonalSite.Api
 
-# 方式 B：Node 轻量静态预览（注意自定义脚本需正确返回 .wasm / .task / .mjs MIME 类型）
+# 方式 B：构建并启动 Node 轻量静态预览（含 .wasm / .task / .mjs MIME 映射）
+npm run blog:build
+npm run blog:preview
 ```
 
 ### 代码与构建检查
 ```powershell
 # 圣诞贺卡前端脚本语法检查
-node --check christmas/app.js
-node --check christmas/audio.js
-node --check christmas/fireworks.js
-node --check christmas/gesture.js
+node --check site/christmas/app.js
+node --check site/christmas/audio.js
+node --check site/christmas/fireworks.js
+node --check site/christmas/gesture.js
 
-# 主页 TypeScript 编译（如需改动 assets/ts/main.ts）
+# 主页 TypeScript 编译（如需改动 site/assets/ts/main.ts）
 npm run build
+
+# 博客脚本类型检查与整站构建
+npm run blog:check
+npm run blog:build
 ```
 
 ### 发布前建议人工 / 浏览器自检清单

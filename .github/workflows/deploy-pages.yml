@@ -7,7 +7,7 @@ on:
     paths-ignore:
       - "backend/**"
       - "README.md"
-      - "AI_HANDOFF.md"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:

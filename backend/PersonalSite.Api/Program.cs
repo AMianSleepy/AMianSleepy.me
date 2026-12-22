@@ -27,8 +27,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors();
 
-// 本地调试时同时托管仓库根目录下的静态站点页面（主页、/christmas/ 等）
-var siteRoot = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", ".."));
+// 本地调试时同时托管 site/ 下的静态站点页面（主页、/christmas/ 等）
+var siteRoot = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "..", "site"));
 if (File.Exists(Path.Combine(siteRoot, "index.html")))
 {
     app.Use(async (context, next) =>
