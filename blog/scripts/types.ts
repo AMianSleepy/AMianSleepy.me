@@ -39,6 +39,7 @@ export interface FrontmatterData {
   draft?: unknown;
   pinned?: unknown;
   pin?: unknown;
+  featured?: unknown;
   unlisted?: unknown;
   hidden?: unknown;
   status?: unknown;
@@ -62,6 +63,7 @@ export interface PublicPostMeta {
   excerpt: string;
   cover: string | null;
   pinned: boolean;
+  featured: boolean;
   status: string | null;
   series: string | null;
   author: string;

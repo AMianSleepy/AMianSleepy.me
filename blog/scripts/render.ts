@@ -17,6 +17,7 @@ export function toPublicPostMeta(post: PostRecord): PublicPostMeta {
     excerpt: post.excerpt,
     cover: post.cover,
     pinned: post.pinned,
+    featured: post.featured,
     status: post.status,
     series: post.series,
     author: post.author,
@@ -171,7 +172,7 @@ export function buildListHtml(
     <time datetime="${escapeAttr(post.date)}">${escapeHtml(post.dateDisplay)}</time>
     · ${escapeHtml(post.category)}${tagsInline}
     · 约 ${post.readingTimeMinutes} 分钟阅读
-    · <a href="${escapeAttr(post.rawUrl)}">MD</a>
+    · <a href="${escapeAttr(post.rawUrl)}" target="_blank" rel="noopener noreferrer">MD ↗</a>
   </p>
 </li>`;
           })
@@ -185,6 +186,63 @@ export function buildListHtml(
     tagsHtml: tagHtml,
     postsHtml,
   });
+}
+
+export const HOME_BLOG_CARDS_START = "<!-- BLOG_CARDS_START -->";
+export const HOME_BLOG_CARDS_END = "<!-- BLOG_CARDS_END -->";
+
+/**
+ * 选出首页展示文章：优先 featured（沿用 pinned → 日期倒序），不足 limit 篇用最新文章补齐。
+ */
+export function selectHomeFeaturedPosts(listedPosts: PostRecord[], limit = 3): PostRecord[] {
+  const featured = listedPosts.filter((p) => p.featured);
+  if (featured.length >= limit) {
+    return featured.slice(0, limit);
+  }
+  const picked = new Set(featured.map((p) => p.slug));
+  const result = [...featured];
+  for (const post of listedPosts) {
+    if (result.length >= limit) break;
+    if (!picked.has(post.slug)) {
+      result.push(post);
+      picked.add(post.slug);
+    }
+  }
+  return result;
+}
+
+export function buildHomeBlogCardsHtml(listedPosts: PostRecord[], limit = 3): string {
+  const selected = selectHomeFeaturedPosts(listedPosts, limit);
+  if (selected.length === 0) {
+    return '<p class="muted">暂无已发布文章，点击上方按钮前往博客。</p>';
+  }
+
+  return selected
+    .map((post) => {
+      const descHtml = post.excerpt
+        ? `\n            <p class="card-desc">${escapeHtml(post.excerpt)}</p>`
+        : "";
+      return `          <article class="card blog-card">
+            <h3 class="card-title"><a class="full-link" href="${escapeAttr(post.url)}">${escapeHtml(post.title)}</a></h3>${descHtml}
+            <p class="card-meta"><time datetime="${escapeAttr(post.date)}">${escapeHtml(post.dateDisplay)}</time> · ${escapeHtml(post.category)}</p>
+          </article>`;
+    })
+    .join("\n");
+}
+
+export function injectHomeBlogCards(indexHtml: string, cardsHtml: string): string | null {
+  const startIdx = indexHtml.indexOf(HOME_BLOG_CARDS_START);
+  const endIdx = indexHtml.indexOf(HOME_BLOG_CARDS_END);
+  if (startIdx < 0 || endIdx < 0 || endIdx <= startIdx) {
+    return null;
+  }
+  return (
+    indexHtml.slice(0, startIdx + HOME_BLOG_CARDS_START.length) +
+    "\n" +
+    cardsHtml +
+    "\n          " +
+    indexHtml.slice(endIdx)
+  );
 }
 
 export function buildPostHtml(

@@ -47,6 +47,7 @@ tags: [架构, AI]
 excerpt: "自定义摘要"
 cover: ./cover.png
 pinned: false
+featured: false   # true 时优先展示在首页 #blog 区域（最多 3 篇，不足用最新文章补齐）
 unlisted: false   # true 时不进入列表/JSON/llms.txt，但直链可访问
 draft: false
 status: evergreen # 可选：evergreen / wip / note / archived

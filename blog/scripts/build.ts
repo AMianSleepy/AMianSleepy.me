@@ -12,10 +12,12 @@ import {
 } from "./markdown.ts";
 import {
   buildBlogLlmsTxt,
+  buildHomeBlogCardsHtml,
   buildListHtml,
   buildPostHtml,
   buildRootLlmsTxt,
   buildYamlFrontmatter,
+  injectHomeBlogCards,
   toPublicPostMeta,
 } from "./render.ts";
 import type {
@@ -322,6 +324,7 @@ async function main(): Promise<void> {
       category: normalizeCategory(fm, relFromPosts),
       tags: normalizeTags(fm.tags),
       pinned: toBoolean(fm.pinned ?? fm.pin),
+      featured: toBoolean(fm.featured),
       unlisted: toBoolean(fm.unlisted ?? fm.hidden),
       status: typeof fm.status === "string" && fm.status.trim() ? fm.status.trim() : null,
       series: typeof fm.series === "string" && fm.series.trim() ? fm.series.trim() : null,
@@ -458,6 +461,19 @@ async function main(): Promise<void> {
     "utf8"
   );
   fs.writeFileSync(path.join(OUT_DIR, "llms.txt"), buildRootLlmsTxt(siteUrl, listedPosts), "utf8");
+
+  // 注入首页 #blog 卡片（精选 featured 优先，不足 3 篇按最新文章补齐）
+  const outIndexPath = path.join(OUT_DIR, "index.html");
+  if (fs.existsSync(outIndexPath)) {
+    const rawIndexHtml = fs.readFileSync(outIndexPath, "utf8");
+    const cardsHtml = buildHomeBlogCardsHtml(listedPosts, 3);
+    const updatedIndexHtml = injectHomeBlogCards(rawIndexHtml, cardsHtml);
+    if (updatedIndexHtml !== null) {
+      fs.writeFileSync(outIndexPath, updatedIndexHtml, "utf8");
+    } else {
+      warnings.warn("未在 site/index.html 中找到 BLOG_CARDS_START/END 标记，已跳过首页卡片注入");
+    }
+  }
 
   const unlistedCount = allPosts.length - listedPosts.length;
   console.log(
