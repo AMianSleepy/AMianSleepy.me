@@ -1,27 +1,16 @@
-export interface SendEmailPayload {
-  to: string | string[];
-  from: string;
-  replyTo?: string;
-  subject: string;
-  text?: string;
-  html?: string;
-}
-
-export interface SendEmailBinding {
-  send(payload: SendEmailPayload): Promise<{ messageId?: string } | void>;
-}
-
 export interface Env {
   /** Cloudflare Email Sending 绑定（send_email），发往已验证目的地免费 */
-  EMAIL: SendEmailBinding;
+  EMAIL: { send: (msg: Record<string, unknown>) => Promise<{ messageId: string }> };
+  /** Turnstile 服务端密钥（仅存 Worker Secrets） */
+  TURNSTILE_SECRET_KEY: string;
+  /** 全局熔断计数 KV */
+  RATE_KV: { get: (k: string) => Promise<string | null>; put: (k: string, v: string, o?: { expirationTtl: number }) => Promise<void> };
   /** 实际接收留言的私人邮箱（须为 Cloudflare 已验证目的地地址） */
   TARGET_EMAIL: string;
   /** 发件地址，域名须已 Onboard Email Sending，例如 noreply@amiansleepy.me */
   FROM_EMAIL: string;
   /** 允许跨域调用的前端 Origin，多个用逗号分隔 */
   ALLOWED_ORIGIN: string;
-  /** 可选：Cloudflare Turnstile Secret Key（设置后强制开启人机验证） */
-  TURNSTILE_SECRET_KEY?: string;
 }
 
 interface ContactBody {
@@ -30,11 +19,9 @@ interface ContactBody {
   message?: unknown;
   website?: unknown;
   turnstileToken?: unknown;
-  elapsedMs?: unknown;
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
-const MIN_FILL_MS = 2000;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function escapeHtml(str: string): string {
@@ -89,30 +76,6 @@ function isOriginAllowed(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin")?.trim();
   if (!origin) return true; // 非浏览器直调（如 curl 健康检查）放行至后续校验
   return parseAllowedOrigins(env.ALLOWED_ORIGIN || "https://amiansleepy.me").has(origin);
-}
-
-async function verifyTurnstile(
-  secret: string,
-  token: string,
-  remoteIp: string | null
-): Promise<{ ok: boolean; errorCodes?: string[] }> {
-  const formData = new FormData();
-  formData.append("secret", secret);
-  formData.append("response", token);
-  if (remoteIp) formData.append("remoteip", remoteIp);
-
-  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    body: formData,
-  });
-  if (!res.ok) {
-    throw new Error(`siteverify HTTP ${res.status}`);
-  }
-  const data = (await res.json()) as { success?: boolean; "error-codes"?: string[] };
-  return {
-    ok: Boolean(data.success),
-    errorCodes: Array.isArray(data["error-codes"]) ? data["error-codes"] : undefined,
-  };
 }
 
 export default {
@@ -173,20 +136,9 @@ export default {
     const email = typeof body.email === "string" ? body.email.trim() : "";
     const message = typeof body.message === "string" ? body.message.trim() : "";
     const website = typeof body.website === "string" ? body.website.trim() : "";
-    const turnstileToken =
-      typeof body.turnstileToken === "string" ? body.turnstileToken.trim() : "";
-    const elapsedMs =
-      typeof body.elapsedMs === "number" && Number.isFinite(body.elapsedMs)
-        ? body.elapsedMs
-        : null;
 
-    // 1) 蜜罐命中：静默返回 202，不触发发信
+    // 蜜罐命中：静默返回 202，不消耗发信额度
     if (website) {
-      return jsonResponse({ ok: true }, 202, corsHeaders);
-    }
-
-    // 2) 最小填写时间陷阱：页面打开不足 2 秒提交，视作自动化脚本静默丢弃
-    if (elapsedMs !== null && elapsedMs >= 0 && elapsedMs < MIN_FILL_MS) {
       return jsonResponse({ ok: true }, 202, corsHeaders);
     }
 
@@ -200,25 +152,46 @@ export default {
       return jsonResponse({ error: "输入内容超出长度限制" }, 400, corsHeaders);
     }
 
-    // 3) 开关式 Turnstile 人机验证（设置 TURNSTILE_SECRET_KEY 后自动强制启用）
-    if (env.TURNSTILE_SECRET_KEY) {
-      if (!turnstileToken) {
-        return jsonResponse({ error: "请完成人机验证后再发送" }, 400, corsHeaders);
+    // Turnstile 人机验证：无 token 或核验失败直接拒绝
+    const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
+    if (!turnstileToken || !env.TURNSTILE_SECRET_KEY) {
+      return jsonResponse({ error: "人机验证未通过，请刷新页面重试" }, 403, corsHeaders);
+    }
+    try {
+      const verifyRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          secret: env.TURNSTILE_SECRET_KEY,
+          response: turnstileToken,
+          remoteip: request.headers.get("CF-Connecting-IP") || undefined,
+        }),
+      });
+      const verifyData = (await verifyRes.json()) as { success?: boolean };
+      if (!verifyData.success) {
+        return jsonResponse({ error: "人机验证未通过，请刷新页面重试" }, 403, corsHeaders);
       }
-      try {
-        const result = await verifyTurnstile(
-          env.TURNSTILE_SECRET_KEY,
-          turnstileToken,
-          request.headers.get("CF-Connecting-IP")
-        );
-        if (!result.ok) {
-          console.warn("[contact-worker] Turnstile 验证失败：", result.errorCodes || []);
-          return jsonResponse({ error: "人机验证未通过，请刷新重试" }, 403, corsHeaders);
-        }
-      } catch (err) {
-        console.error("[contact-worker] 调用 Turnstile 校验失败：", err);
-        return jsonResponse({ error: "人机验证服务暂不可用，请稍后重试" }, 502, corsHeaders);
+    } catch {
+      return jsonResponse({ error: "人机验证服务暂不可用，请稍后重试" }, 502, corsHeaders);
+    }
+
+    // 全局熔断：每小时最多 20 封、每天最多 50 封，超限静默丢弃
+    if (env.RATE_KV) {
+      const now = new Date();
+      const hourKey = `h:${now.toISOString().slice(0, 13)}`;
+      const dayKey = `d:${now.toISOString().slice(0, 10)}`;
+      const [hourCount, dayCount] = await Promise.all([
+        env.RATE_KV.get(hourKey).then((v) => Number(v || 0)),
+        env.RATE_KV.get(dayKey).then((v) => Number(v || 0)),
+      ]);
+      if (hourCount >= 20 || dayCount >= 50) {
+        console.error("[contact-worker] 全局熔断触发", hourKey, hourCount, dayKey, dayCount);
+        return jsonResponse({ ok: true }, 202, corsHeaders);
       }
+      await Promise.all([
+        env.RATE_KV.put(hourKey, String(hourCount + 1), { expirationTtl: 7200 }),
+        env.RATE_KV.put(dayKey, String(dayCount + 1), { expirationTtl: 172800 }),
+      ]);
     }
 
     if (!env.EMAIL || !env.TARGET_EMAIL || !env.FROM_EMAIL) {
@@ -255,8 +228,7 @@ export default {
 
       return jsonResponse({ ok: true }, 202, corsHeaders);
     } catch (err) {
-      const code = err && typeof err === "object" && "code" in err ? String(err.code) : "";
-      console.error("[contact-worker] Email Sending 发送失败：", code || err);
+      console.error("[contact-worker] Email Sending 发送失败：", err);
       return jsonResponse({ error: "邮件服务暂不可用" }, 502, corsHeaders);
     }
   },
