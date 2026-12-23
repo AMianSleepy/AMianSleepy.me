@@ -1,9 +1,9 @@
 export interface Env {
-  /** Resend 发信密钥（仅存于 Cloudflare Secrets，绝不写入仓库） */
-  RESEND_API_KEY: string;
-  /** 实际接收留言的私人邮箱（仅存于 Cloudflare 环境变量，随时可改） */
+  /** Cloudflare Email Sending 绑定（send_email），发往已验证目的地免费 */
+  EMAIL: { send: (msg: Record<string, unknown>) => Promise<{ messageId: string }> };
+  /** 实际接收留言的私人邮箱（须为 Cloudflare 已验证目的地地址） */
   TARGET_EMAIL: string;
-  /** 已在 Resend 完成域名验证的发件地址，例如 noreply@amiansleepy.me */
+  /** 发件地址，域名须已 Onboard Email Sending，例如 noreply@amiansleepy.me */
   FROM_EMAIL: string;
   /** 允许跨域调用的前端 Origin，多个用逗号分隔 */
   ALLOWED_ORIGIN: string;
@@ -147,8 +147,8 @@ export default {
       return jsonResponse({ error: "输入内容超出长度限制" }, 400, corsHeaders);
     }
 
-    if (!env.RESEND_API_KEY || !env.TARGET_EMAIL || !env.FROM_EMAIL) {
-      console.error("[contact-worker] 缺少必要环境变量（RESEND_API_KEY / TARGET_EMAIL / FROM_EMAIL）");
+    if (!env.EMAIL || !env.TARGET_EMAIL || !env.FROM_EMAIL) {
+      console.error("[contact-worker] 缺少必要配置（EMAIL 绑定 / TARGET_EMAIL / FROM_EMAIL）");
       return jsonResponse({ error: "邮件服务尚未完成配置" }, 503, corsHeaders);
     }
 
@@ -170,31 +170,18 @@ export default {
 </div>`.trim();
 
     try {
-      const resendRes = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.RESEND_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: env.FROM_EMAIL,
-          to: [env.TARGET_EMAIL],
-          reply_to: email,
-          subject,
-          text: textBody,
-          html: htmlBody,
-        }),
+      await env.EMAIL.send({
+        from: env.FROM_EMAIL,
+        to: env.TARGET_EMAIL,
+        replyTo: email,
+        subject,
+        text: textBody,
+        html: htmlBody,
       });
-
-      if (!resendRes.ok) {
-        const errText = await resendRes.text().catch(() => "");
-        console.error("[contact-worker] Resend 返回异常：", resendRes.status, errText.slice(0, 300));
-        return jsonResponse({ error: "邮件投递失败，请稍后重试" }, 502, corsHeaders);
-      }
 
       return jsonResponse({ ok: true }, 202, corsHeaders);
     } catch (err) {
-      console.error("[contact-worker] 调用 Resend 网络失败：", err);
+      console.error("[contact-worker] Email Sending 发送失败：", err);
       return jsonResponse({ error: "邮件服务暂不可用" }, 502, corsHeaders);
     }
   },
