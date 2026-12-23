@@ -232,6 +232,39 @@ export async function renderMarkdownWithMetadata(
     return count === 0 ? base : `${base}-${count + 1}`;
   };
 
+  const wrapDemoIframes = (rawHtml: string): string =>
+    rawHtml.replace(/<iframe\b([^>]*)>([\s\S]*?)<\/iframe>/gi, (fullRaw, rawAttrs: string) => {
+      const srcMatch = rawAttrs.match(/\bsrc=(["'])([^"']+)\1/i);
+      const originalSrc = srcMatch ? srcMatch[2].trim() : "";
+      const isLocal = Boolean(originalSrc) && !isExternalOrRootUrl(originalSrc);
+      const isExplicitDemo =
+        /\bdata-demo\b/i.test(rawAttrs) || /\bclass=(["'])[^"']*\bdemo-embed\b/i.test(rawAttrs);
+
+      const rewrittenTag = rewriteHtmlAssetAttrs(fullRaw, resolveAsset);
+      if (!isLocal && !isExplicitDemo) {
+        return rewrittenTag;
+      }
+
+      const rewrittenSrcMatch = rewrittenTag.match(/\bsrc=(["'])([^"']+)\1/i);
+      const finalSrc = rewrittenSrcMatch ? rewrittenSrcMatch[2] : originalSrc;
+      const titleMatch = rawAttrs.match(/\btitle=(["'])([^"']+)\1/i);
+      const title = titleMatch ? titleMatch[2].trim() : "交互演示";
+      const openLink = finalSrc
+        ? `<a class="demo-action" href="${escapeAttr(finalSrc)}" target="_blank" rel="noopener noreferrer">新窗口 ↗</a>`
+        : "";
+
+      return `<figure class="demo-frame" data-demo-frame>
+  <div class="demo-frame-bar">
+    <span class="demo-frame-title"><span class="demo-dot" aria-hidden="true"></span>${escapeHtml(title)}</span>
+    <div class="demo-frame-actions">
+      ${openLink}
+      <button class="demo-action" type="button" data-demo-fullscreen aria-label="全屏查看演示">全屏</button>
+    </div>
+  </div>
+  <div class="demo-frame-body">${rewrittenTag}</div>
+</figure>`;
+    });
+
   const marked = new Marked({
     gfm: true,
     breaks: false,
@@ -243,16 +276,22 @@ export async function renderMarkdownWithMetadata(
         if (token.depth >= 2 && token.depth <= 4 && plainText) {
           toc.push({ level: token.depth, text: plainText, id });
         }
-        return `<h${token.depth} id="${escapeAttr(id)}">${innerHtml}<a class="heading-anchor" href="#${escapeAttr(id)}" aria-label="锚点">#</a></h${token.depth}>\n`;
+        return `<h${token.depth} id="${escapeAttr(id)}">${innerHtml}<a class="heading-anchor" href="#${escapeAttr(id)}" data-copy-anchor aria-label="复制章节链接">#</a></h${token.depth}>\n`;
       },
       code({ text, lang }) {
         const cleanLang = (lang || "").trim().split(/\s+/)[0].toLowerCase();
-        if (cleanLang && hljs.getLanguage(cleanLang)) {
-          const highlighted = hljs.highlight(text, { language: cleanLang }).value;
-          return `<pre class="code-block"><code class="hljs language-${escapeAttr(cleanLang)}">${highlighted}</code></pre>\n`;
-        }
-        const cls = cleanLang ? ` class="language-${escapeAttr(cleanLang)}"` : "";
-        return `<pre class="code-block"><code${cls}>${escapeHtml(text)}</code></pre>\n`;
+        const label = cleanLang || "text";
+        const codeHtml =
+          cleanLang && hljs.getLanguage(cleanLang)
+            ? `<code class="hljs language-${escapeAttr(cleanLang)}">${hljs.highlight(text, { language: cleanLang }).value}</code>`
+            : `<code${cleanLang ? ` class="language-${escapeAttr(cleanLang)}"` : ""}>${escapeHtml(text)}</code>`;
+        return `<div class="code-wrap">
+  <div class="code-header">
+    <span class="code-lang">${escapeHtml(label)}</span>
+    <button class="code-copy" type="button" data-copy-code aria-label="复制代码">复制</button>
+  </div>
+  <pre class="code-block">${codeHtml}</pre>
+</div>\n`;
       },
       image(token) {
         const resolved = resolveAsset(token.href);
@@ -275,7 +314,9 @@ export async function renderMarkdownWithMetadata(
         return `<a href="${escapeAttr(href)}"${titleAttr}${extAttrs}>${inner}</a>`;
       },
       html(token) {
-        const rewritten = rewriteHtmlAssetAttrs(token.text, resolveAsset);
+        const rewritten = /<iframe\b/i.test(token.text)
+          ? wrapDemoIframes(token.text)
+          : rewriteHtmlAssetAttrs(token.text, resolveAsset);
         if (!firstImageUrl) {
           const imgMatch = rewritten.match(/<img\b[^>]*?\bsrc=(["'])([^"']+)\1/i);
           if (imgMatch) firstImageUrl = imgMatch[2];

@@ -48,7 +48,8 @@ excerpt: "自定义摘要"
 cover: ./cover.png
 pinned: false
 featured: false   # true 时优先展示在首页 #blog 区域（最多 3 篇，不足用最新文章补齐）
-unlisted: false   # true 时不进入列表/JSON/llms.txt，但直链可访问
+unlisted: false   # true 时不进入列表/JSON/llms.txt/RSS，但直链可访问
+comments: true    # false 时关闭该篇文章的 Giscus 评论区
 draft: false
 status: evergreen # 可选：evergreen / wip / note / archived
 series: 系列名     # 可选
@@ -57,9 +58,9 @@ series: 系列名     # 可选
 
 ## 三轨输出产物（生成在 `_site/`）
 
-- **面向人类 / SEO**：`/blog/index.html`、`/blog/<slug>/index.html`（含 JSON-LD `BlogPosting` 与 `alternate` Markdown 链接）
+- **面向人类 / SEO**：`/blog/index.html`、`/blog/<slug>/index.html`（含 JSON-LD `BlogPosting`、RSS 与 `alternate` Markdown 链接，文末集成基于 GitHub Discussions 的 Giscus 懒加载评论）
 - **面向未来外观换皮**：`/blog/posts.json`（列表索引、分类/标签统计、TOC、自动关联 `related`）、`/blog/data/<slug>.json`（含渲染后 HTML）
-- **面向 AI / Agent**：`/llms.txt`、`/blog/llms.txt`、`/blog/raw/<slug>.md`（规范化纯净 Markdown 原文）
+- **面向订阅与 AI / Agent**：`/blog/feed.xml`（RSS 2.0 全文订阅源）、`/llms.txt`、`/blog/llms.txt`、`/blog/raw/<slug>.md`（规范化纯净 Markdown 原文）
 
 ## 本地命令
 

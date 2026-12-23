@@ -16,6 +16,7 @@ import {
   buildListHtml,
   buildPostHtml,
   buildRootLlmsTxt,
+  buildRssFeed,
   buildYamlFrontmatter,
   injectHomeBlogCards,
   toPublicPostMeta,
@@ -325,6 +326,7 @@ async function main(): Promise<void> {
       tags: normalizeTags(fm.tags),
       pinned: toBoolean(fm.pinned ?? fm.pin),
       featured: toBoolean(fm.featured),
+      comments: fm.comments === undefined ? true : toBoolean(fm.comments),
       unlisted: toBoolean(fm.unlisted ?? fm.hidden),
       status: typeof fm.status === "string" && fm.status.trim() ? fm.status.trim() : null,
       series: typeof fm.series === "string" && fm.series.trim() ? fm.series.trim() : null,
@@ -399,6 +401,10 @@ async function main(): Promise<void> {
   if (fs.existsSync(cssSrc)) {
     fs.copyFileSync(cssSrc, path.join(BLOG_OUT_DIR, "blog.css"));
   }
+  const jsSrc = path.join(TEMPLATES_DIR, "blog.js");
+  if (fs.existsSync(jsSrc)) {
+    fs.copyFileSync(jsSrc, path.join(BLOG_OUT_DIR, "blog.js"));
+  }
 
   fs.writeFileSync(
     path.join(BLOG_OUT_DIR, "index.html"),
@@ -443,6 +449,7 @@ async function main(): Promise<void> {
       url: siteUrl,
       blogUrl: "/blog/",
       llmsUrl: "/blog/llms.txt",
+      feedUrl: "/blog/feed.xml",
     },
     count: listedPosts.length,
     categories,
@@ -452,6 +459,12 @@ async function main(): Promise<void> {
   fs.writeFileSync(
     path.join(BLOG_OUT_DIR, "posts.json"),
     JSON.stringify(postsIndex, null, 2),
+    "utf8"
+  );
+
+  fs.writeFileSync(
+    path.join(BLOG_OUT_DIR, "feed.xml"),
+    buildRssFeed(siteUrl, listedPosts),
     "utf8"
   );
 

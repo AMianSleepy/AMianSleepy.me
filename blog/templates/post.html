@@ -4,50 +4,103 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>{{title}} - {{siteTitle}}</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236344f5'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23fff' font-family='sans-serif' font-size='18' font-weight='700'%3EA%3C/text%3E%3C/svg%3E" />
   <meta name="description" content="{{description}}" />
   <link rel="canonical" href="{{canonicalUrl}}" />
   <link rel="alternate" type="text/markdown" href="{{rawUrl}}" title="Markdown 原文" />
+  <link rel="alternate" type="application/rss+xml" href="/blog/feed.xml" title="{{siteTitle}} 博客 RSS" />
   <meta property="og:type" content="article" />
   <meta property="og:title" content="{{title}}" />
   <meta property="og:description" content="{{description}}" />
   <meta property="og:url" content="{{canonicalUrl}}" />
   {{ogImageMeta}}
   <script type="application/ld+json">{{jsonLd}}</script>
+  <script>
+    (function(){try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;}else if(window.matchMedia("(prefers-color-scheme: light)").matches){document.documentElement.dataset.theme="light";}else{document.documentElement.dataset.theme="dark";}}catch(e){document.documentElement.dataset.theme="dark";}})();
+  </script>
   <link rel="stylesheet" href="/blog/blog.css" />
+  <script type="module" src="/blog/blog.js"></script>
 </head>
-<body>
+<body class="page-post">
+  <div class="reading-progress" aria-hidden="true">
+    <div class="reading-progress-bar" data-progress-bar></div>
+  </div>
+
   <header class="site-header">
     <nav class="site-nav" aria-label="主导航">
-      <a href="/">首页</a>
-      <a href="/blog/">博客</a>
+      <a class="nav-brand" href="/">{{siteTitle}}</a>
+      <a class="nav-link" href="/">首页</a>
+      <a class="nav-link" href="/blog/">博客</a>
       <span class="nav-spacer"></span>
       <a class="nav-meta" href="{{rawUrl}}" target="_blank" rel="noopener noreferrer">Markdown 原文 ↗</a>
+      <button class="theme-btn" type="button" data-theme-toggle aria-label="切换深浅主题" aria-pressed="false" title="切换主题">
+        <span class="icon-sun" aria-hidden="true">☀</span>
+        <span class="icon-moon" aria-hidden="true">☾</span>
+      </button>
     </nav>
   </header>
 
-  <main class="container">
-    <article class="post">
+  <main class="post-shell{{tocShellClass}}">
+    <article class="post-article">
       <header class="post-header">
-        <div class="post-badges">{{badgesHtml}}</div>
-        <h1>{{title}}</h1>
+        <div class="post-breadcrumb">
+          <a href="/blog/">← 返回博客</a>
+          <span aria-hidden="true">/</span>
+          <span>{{category}}</span>
+        </div>
+
+        {{badgesRowHtml}}
+        <h1 class="post-title">{{title}}</h1>
+
         <p class="post-meta">
           <time datetime="{{date}}">{{dateDisplay}}</time>{{updatedHtml}}
-          · {{category}}
           · {{wordCount}} 字
           · 约 {{readingTimeMinutes}} 分钟阅读
         </p>
+
         {{tagsHtml}}
+
+        <div class="post-toolbar" role="toolbar" aria-label="阅读与 AI 协作工具">
+          <button class="tool-btn tool-btn-primary" type="button" data-copy-markdown="{{rawUrl}}">
+            复制整篇 Markdown
+          </button>
+          <button class="tool-btn" type="button" data-copy-link>
+            复制链接
+          </button>
+          <a class="tool-btn" href="{{rawUrl}}" target="_blank" rel="noopener noreferrer">
+            查看原件 ↗
+          </a>
+        </div>
       </header>
 
-      {{tocHtml}}
+      {{tocMobileHtml}}
 
-      <div class="post-content">
+      <div class="post-content" data-post-content>
         {{contentHtml}}
       </div>
+
+      {{postNavHtml}}
+      {{relatedHtml}}
+      {{commentsHtml}}
     </article>
 
-    {{postNavHtml}}
-    {{relatedHtml}}
+    {{tocSidebarHtml}}
   </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a href="/blog/">← 返回全部文章</a>
+      <span class="footer-links">
+        <a href="/blog/feed.xml" target="_blank" rel="noopener noreferrer">RSS ↗</a>
+        <a href="{{rawUrl}}" target="_blank" rel="noopener noreferrer">raw .md ↗</a>
+        <a href="/blog/llms.txt" target="_blank" rel="noopener noreferrer">llms.txt ↗</a>
+      </span>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" data-lightbox aria-label="图片放大预览">
+    <button class="lightbox-close" type="button" data-lightbox-close aria-label="关闭预览">×</button>
+    <img src="" alt="" data-lightbox-img />
+  </dialog>
 </body>
 </html>

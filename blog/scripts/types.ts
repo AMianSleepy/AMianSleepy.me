@@ -45,6 +45,7 @@ export interface FrontmatterData {
   status?: unknown;
   series?: unknown;
   author?: unknown;
+  comments?: unknown;
   [key: string]: unknown;
 }
 
@@ -64,6 +65,7 @@ export interface PublicPostMeta {
   cover: string | null;
   pinned: boolean;
   featured: boolean;
+  comments: boolean;
   status: string | null;
   series: string | null;
   author: string;
@@ -97,6 +99,7 @@ export interface PostsIndexPayload {
     url: string;
     blogUrl: string;
     llmsUrl: string;
+    feedUrl: string;
   };
   count: number;
   categories: TaxonomyCount[];

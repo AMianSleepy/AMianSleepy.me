@@ -4,42 +4,102 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>博客 - {{siteTitle}}</title>
-  <meta name="description" content="{{siteTitle}} 的博客文章列表。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236344f5'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23fff' font-family='sans-serif' font-size='18' font-weight='700'%3EA%3C/text%3E%3C/svg%3E" />
+  <meta name="description" content="{{siteTitle}} 的技术博客与交互实验笔记。" />
   <link rel="alternate" type="application/json" href="/blog/posts.json" title="博客索引 JSON" />
   <link rel="alternate" type="text/plain" href="/blog/llms.txt" title="llms.txt" />
+  <link rel="alternate" type="application/rss+xml" href="/blog/feed.xml" title="{{siteTitle}} 博客 RSS" />
+  <script>
+    (function(){try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;}else if(window.matchMedia("(prefers-color-scheme: light)").matches){document.documentElement.dataset.theme="light";}else{document.documentElement.dataset.theme="dark";}}catch(e){document.documentElement.dataset.theme="dark";}})();
+  </script>
   <link rel="stylesheet" href="/blog/blog.css" />
+  <script type="module" src="/blog/blog.js"></script>
 </head>
-<body>
+<body class="page-list">
   <header class="site-header">
     <nav class="site-nav" aria-label="主导航">
-      <a href="/">首页</a>
-      <a href="/blog/" aria-current="page">博客</a>
+      <a class="nav-brand" href="/">{{siteTitle}}</a>
+      <a class="nav-link" href="/">首页</a>
+      <a class="nav-link is-current" href="/blog/" aria-current="page">博客</a>
       <span class="nav-spacer"></span>
+      <a class="nav-meta" href="/blog/feed.xml" target="_blank" rel="noopener noreferrer">RSS ↗</a>
       <a class="nav-meta" href="/blog/posts.json" target="_blank" rel="noopener noreferrer">JSON ↗</a>
       <a class="nav-meta" href="/blog/llms.txt" target="_blank" rel="noopener noreferrer">llms.txt ↗</a>
+      <button class="theme-btn" type="button" data-theme-toggle aria-label="切换深浅主题" aria-pressed="false" title="切换主题">
+        <span class="icon-sun" aria-hidden="true">☀</span>
+        <span class="icon-moon" aria-hidden="true">☾</span>
+      </button>
     </nav>
   </header>
 
-  <main class="container">
-    <section class="list-header">
-      <h1>博客</h1>
-      <p class="muted">共 {{postCount}} 篇文章 · 极简骨架模板（外观设计独立演进）</p>
-    </section>
-
-    <section class="taxonomy" aria-label="分类与标签">
-      <div class="taxonomy-row">
-        <span class="taxonomy-label">分类</span>
-        <div class="chip-list">{{categoriesHtml}}</div>
-      </div>
-      <div class="taxonomy-row">
-        <span class="taxonomy-label">标签</span>
-        <div class="chip-list">{{tagsHtml}}</div>
+  <main class="list-container">
+    <section class="blog-hero">
+      <p class="hero-eyebrow">Digital Garden · 轻实验室</p>
+      <h1 class="hero-title">博客</h1>
+      <p class="hero-desc">记录真实踩坑、工程权衡与可交互前端实验。</p>
+      <div class="hero-stats" aria-label="博客统计">
+        <span><strong>{{postCount}}</strong> 篇文章</span>
+        <span class="dot" aria-hidden="true">·</span>
+        <span><strong>{{categoryCount}}</strong> 个分类</span>
+        <span class="dot" aria-hidden="true">·</span>
+        <span>最近更新 <strong>{{latestUpdated}}</strong></span>
       </div>
     </section>
 
-    <ul class="post-list">
-      {{postsHtml}}
-    </ul>
+    <section class="filter-panel" aria-label="搜索与筛选">
+      <div class="search-row">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            data-search-input
+            placeholder="搜索标题、摘要、分类或标签…"
+            aria-label="搜索文章"
+            autocomplete="off"
+          />
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        </div>
+        <button class="filter-reset" type="button" data-filter-reset hidden>清除筛选</button>
+      </div>
+
+      <div class="filter-row">
+        <span class="filter-label">分类</span>
+        <div class="chip-list" data-cat-filters>{{categoriesHtml}}</div>
+      </div>
+
+      <div class="filter-row">
+        <span class="filter-label">标签</span>
+        <div class="chip-list" data-tag-filters>{{tagsHtml}}</div>
+      </div>
+    </section>
+
+    {{featuredSectionHtml}}
+
+    <section class="stream-section" aria-label="全部文章">
+      <div class="section-bar">
+        <h2 class="section-label" data-stream-title>全部文章</h2>
+        <span class="stream-count" data-result-count>{{postCount}} 篇</span>
+      </div>
+
+      <ul class="post-list" data-post-list>
+        {{postsHtml}}
+      </ul>
+
+      <div class="empty-filter" data-empty-state hidden>
+        <p>没有匹配当前条件的文章。</p>
+        <button class="tool-btn" type="button" data-filter-reset>查看全部文章</button>
+      </div>
+    </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>{{siteTitle}} · 静态生成，面向人与 AI Agent 双端可读</span>
+      <span class="footer-links">
+        <a href="/llms.txt" target="_blank" rel="noopener noreferrer">站点 llms.txt ↗</a>
+        <a href="/blog/posts.json" target="_blank" rel="noopener noreferrer">posts.json ↗</a>
+      </span>
+    </div>
+  </footer>
 </body>
 </html>

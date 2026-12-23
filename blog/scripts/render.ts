@@ -18,6 +18,7 @@ export function toPublicPostMeta(post: PostRecord): PublicPostMeta {
     cover: post.cover,
     pinned: post.pinned,
     featured: post.featured,
+    comments: post.comments,
     status: post.status,
     series: post.series,
     author: post.author,
@@ -64,6 +65,7 @@ export function buildBlogLlmsTxt(siteUrl: string, listedPosts: PostRecord[]): st
     "> 个人博客内容索引（面向人类与 AI Agent 双端可读）。每篇文章同时提供语义化 HTML 与纯净 Markdown 原文。",
     "",
     `- 博客首页: ${siteUrl}/blog/`,
+    `- 订阅源 RSS: ${siteUrl}/blog/feed.xml`,
     `- 结构化索引 JSON: ${siteUrl}/blog/posts.json`,
     `- 站点总览 llms.txt: ${siteUrl}/llms.txt`,
     "",
@@ -107,6 +109,7 @@ export function buildRootLlmsTxt(siteUrl: string, listedPosts: PostRecord[]): st
     `- [C# 成长旅程](${siteUrl}/csharp-journey.html): 交互式动画演示`,
     `- [3D 粒子圣诞贺卡](${siteUrl}/christmas/): Three.js + Web Audio + 隔空手势交互实验`,
     `- [博客首页](${siteUrl}/blog/): 文章列表与阅读页`,
+    `- [博客 RSS](${siteUrl}/blog/feed.xml): RSS 2.0 全文订阅源`,
     `- [博客 llms.txt](${siteUrl}/blog/llms.txt): 完整博客 Markdown 索引`,
     `- [博客 posts.json](${siteUrl}/blog/posts.json): 结构化文章索引数据`,
     "",
@@ -124,17 +127,54 @@ export function buildRootLlmsTxt(siteUrl: string, listedPosts: PostRecord[]): st
   return lines.join("\n");
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  evergreen: "常青",
+  wip: "迭代中",
+  note: "随记",
+  archived: "归档",
+};
+
+function formatStatusLabel(status: string): string {
+  return STATUS_LABELS[status.toLowerCase()] || status;
+}
+
+function renderBadges(post: PostRecord, { includeUnlisted = false } = {}): string {
+  const badges: string[] = [];
+  if (post.pinned) badges.push('<span class="badge badge-pin">置顶</span>');
+  if (post.featured) badges.push('<span class="badge badge-featured">精选</span>');
+  if (includeUnlisted && post.unlisted) badges.push('<span class="badge">未公开列表</span>');
+  if (post.hasDemo) badges.push('<span class="badge badge-demo">交互 Demo</span>');
+  if (post.status) {
+    badges.push(
+      `<span class="badge badge-status badge-status-${escapeAttr(post.status.toLowerCase())}">${escapeHtml(formatStatusLabel(post.status))}</span>`
+    );
+  }
+  if (post.series) badges.push(`<span class="badge">系列 · ${escapeHtml(post.series)}</span>`);
+  return badges.join("");
+}
+
 export function buildListHtml(
   listTemplate: string,
   listedPosts: PostRecord[],
   categories: TaxonomyCount[],
   tags: TaxonomyCount[]
 ): string {
+  const latestUpdated =
+    listedPosts.length > 0
+      ? listedPosts.reduce((latest, p) =>
+          p.updatedDisplay > latest ? p.updatedDisplay : latest
+        , listedPosts[0].updatedDisplay)
+      : "暂无";
+
   const catHtml =
     categories.length > 0
-      ? categories
-          .map((c) => `<span class="chip">${escapeHtml(c.name)} <small>${c.count}</small></span>`)
-          .join("\n")
+      ? [
+          `<button class="filter-chip is-active" type="button" data-filter-cat="">全部 <small>${listedPosts.length}</small></button>`,
+          ...categories.map(
+            (c) =>
+              `<button class="filter-chip" type="button" data-filter-cat="${escapeAttr(c.name)}">${escapeHtml(c.name)} <small>${c.count}</small></button>`
+          ),
+        ].join("\n")
       : '<span class="muted">暂无分类</span>';
 
   const tagHtml =
@@ -142,38 +182,91 @@ export function buildListHtml(
       ? tags
           .map(
             (t) =>
-              `<span class="chip chip-tag">#${escapeHtml(t.name)} <small>${t.count}</small></span>`
+              `<button class="filter-chip filter-chip-tag" type="button" data-filter-tag="${escapeAttr(t.name)}">#${escapeHtml(t.name)} <small>${t.count}</small></button>`
           )
           .join("\n")
       : '<span class="muted">暂无标签</span>';
+
+  // 仅当文章数 >= 2 且存在 featured / pinned / hasDemo 时展示顶部精选卡片区，避免单篇文章重复出现
+  const highlighted =
+    listedPosts.length >= 2
+      ? listedPosts.filter((p) => p.featured || p.pinned || p.hasDemo).slice(0, 3)
+      : [];
+
+  const featuredSectionHtml =
+    highlighted.length > 0
+      ? `<section class="featured-section" data-featured-section aria-label="精选与交互实验">
+      <div class="section-bar">
+        <h2 class="section-label">精选与实验</h2>
+      </div>
+      <div class="featured-grid">
+        ${highlighted
+          .map((post) => {
+            const excerptHtml = post.excerpt
+              ? `<p class="featured-excerpt">${escapeHtml(post.excerpt)}</p>`
+              : "";
+            const badgesHtml = renderBadges(post);
+            return `<article class="featured-card">
+          ${badgesHtml ? `<div class="badge-row">${badgesHtml}</div>` : ""}
+          <h3 class="featured-title"><a class="card-cover-link" href="${escapeAttr(post.url)}">${escapeHtml(post.title)}</a></h3>
+          ${excerptHtml}
+          <p class="post-item-meta">
+            <time datetime="${escapeAttr(post.date)}">${escapeHtml(post.dateDisplay)}</time>
+            · ${escapeHtml(post.category)}
+            · ${post.readingTimeMinutes} 分钟
+          </p>
+        </article>`;
+          })
+          .join("\n        ")}
+      </div>
+    </section>`
+      : "";
 
   const postsHtml =
     listedPosts.length > 0
       ? listedPosts
           .map((post) => {
-            const badges: string[] = [];
-            if (post.pinned) badges.push('<span class="badge">置顶</span>');
-            if (post.hasDemo) badges.push('<span class="badge badge-accent">交互 Demo</span>');
-            if (post.status) badges.push(`<span class="badge">${escapeHtml(post.status)}</span>`);
+            const badgesHtml = renderBadges(post);
+            const updatedHtml =
+              post.updatedDisplay && post.updatedDisplay !== post.dateDisplay
+                ? `<span class="meta-item">更新 <time datetime="${escapeAttr(post.updated)}">${escapeHtml(post.updatedDisplay)}</time></span>`
+                : "";
             const tagsInline =
               post.tags.length > 0
-                ? ` · ${post.tags.map((t) => `#${escapeHtml(t)}`).join(" ")}`
+                ? `<span class="meta-item meta-tags">${post.tags.map((t) => `#${escapeHtml(t)}`).join(" ")}</span>`
                 : "";
             const excerptHtml = post.excerpt
               ? `<p class="post-item-excerpt">${escapeHtml(post.excerpt)}</p>`
               : "";
-            return `<li class="post-item">
-  <div class="post-item-head">
-    <a class="post-item-title" href="${escapeAttr(post.url)}">${escapeHtml(post.title)}</a>
-    ${badges.join(" ")}
-  </div>
-  ${excerptHtml}
-  <p class="post-item-meta">
+            const searchHaystack = [
+              post.title,
+              post.excerpt,
+              post.category,
+              post.tags.join(" "),
+              post.series || "",
+              post.status ? formatStatusLabel(post.status) : "",
+            ]
+              .join(" ")
+              .toLowerCase();
+
+            return `<li class="post-item" data-post-item data-slug="${escapeAttr(post.slug)}" data-category="${escapeAttr(post.category)}" data-tags="${escapeAttr(post.tags.join("||"))}" data-search="${escapeAttr(searchHaystack)}">
+  <div class="post-item-date">
     <time datetime="${escapeAttr(post.date)}">${escapeHtml(post.dateDisplay)}</time>
-    · ${escapeHtml(post.category)}${tagsInline}
-    · 约 ${post.readingTimeMinutes} 分钟阅读
-    · <a href="${escapeAttr(post.rawUrl)}" target="_blank" rel="noopener noreferrer">MD ↗</a>
-  </p>
+  </div>
+  <div class="post-item-body">
+    <div class="post-item-head">
+      <a class="post-item-title" href="${escapeAttr(post.url)}">${escapeHtml(post.title)}</a>
+      ${badgesHtml}
+    </div>
+    ${excerptHtml}
+    <p class="post-item-meta">
+      <span class="meta-item">${escapeHtml(post.category)}</span>
+      ${updatedHtml}
+      <span class="meta-item">约 ${post.readingTimeMinutes} 分钟阅读</span>
+      ${tagsInline}
+      <a class="meta-item meta-raw-link" href="${escapeAttr(post.rawUrl)}" target="_blank" rel="noopener noreferrer">MD ↗</a>
+    </p>
+  </div>
 </li>`;
           })
           .join("\n")
@@ -182,8 +275,11 @@ export function buildListHtml(
   return renderTemplate(listTemplate, {
     siteTitle: escapeHtml(DEFAULT_SITE_TITLE),
     postCount: listedPosts.length,
+    categoryCount: categories.length,
+    latestUpdated: escapeHtml(latestUpdated),
     categoriesHtml: catHtml,
     tagsHtml: tagHtml,
+    featuredSectionHtml,
     postsHtml,
   });
 }
@@ -283,37 +379,51 @@ export function buildPostHtml(
           .join(" ")}</div>`
       : "";
 
-  const badges: string[] = [];
-  if (post.pinned) badges.push('<span class="badge">置顶</span>');
-  if (post.unlisted) badges.push('<span class="badge">未公开列表</span>');
-  if (post.hasDemo) badges.push('<span class="badge badge-accent">交互 Demo</span>');
-  if (post.status) badges.push(`<span class="badge">${escapeHtml(post.status)}</span>`);
-  if (post.series) badges.push(`<span class="badge">系列：${escapeHtml(post.series)}</span>`);
+  const badgesMarkup = renderBadges(post, { includeUnlisted: true });
+  const badgesRowHtml = badgesMarkup ? `<div class="badge-row">${badgesMarkup}</div>` : "";
 
-  const tocHtml =
+  const tocItemsHtml = post.toc
+    .map(
+      (item) =>
+        `<li class="toc-level-${item.level}"><a href="#${escapeAttr(item.id)}" data-toc-link="${escapeAttr(item.id)}">${escapeHtml(item.text)}</a></li>`
+    )
+    .join("\n    ");
+
+  const tocMobileHtml =
     post.toc.length > 0
-      ? `<nav class="post-toc" aria-label="文章目录">
-  <div class="post-toc-title">目录</div>
-  <ul>
-    ${post.toc
-      .map(
-        (item) =>
-          `<li class="toc-level-${item.level}"><a href="#${escapeAttr(item.id)}">${escapeHtml(item.text)}</a></li>`
-      )
-      .join("\n    ")}
-  </ul>
-</nav>`
+      ? `<details class="toc-mobile">
+  <summary>文章目录（${post.toc.length} 节）</summary>
+  <nav aria-label="文章目录">
+    <ul>
+      ${tocItemsHtml}
+    </ul>
+  </nav>
+</details>`
       : "";
+
+  const tocSidebarHtml =
+    post.toc.length > 0
+      ? `<aside class="toc-sidebar" aria-label="文章目录">
+  <nav class="post-toc" data-toc>
+    <div class="post-toc-title">目录</div>
+    <ul>
+      ${tocItemsHtml}
+    </ul>
+  </nav>
+</aside>`
+      : "";
+
+  const tocShellClass = post.toc.length > 0 ? " has-toc" : "";
 
   const navParts: string[] = [];
   if (prevPost) {
     navParts.push(
-      `<a class="nav-prev" href="${escapeAttr(prevPost.url)}">← 上一篇：${escapeHtml(prevPost.title)}</a>`
+      `<a class="nav-card nav-prev" href="${escapeAttr(prevPost.url)}"><span class="nav-card-label">← 上一篇</span><span class="nav-card-title">${escapeHtml(prevPost.title)}</span></a>`
     );
   }
   if (nextPost) {
     navParts.push(
-      `<a class="nav-next" href="${escapeAttr(nextPost.url)}">下一篇：${escapeHtml(nextPost.title)} →</a>`
+      `<a class="nav-card nav-next" href="${escapeAttr(nextPost.url)}"><span class="nav-card-label">下一篇 →</span><span class="nav-card-title">${escapeHtml(nextPost.title)}</span></a>`
     );
   }
   const postNavHtml =
@@ -322,17 +432,54 @@ export function buildPostHtml(
   const relatedHtml =
     post.related.length > 0
       ? `<section class="related-posts" aria-label="相关文章">
-  <h2>相关文章</h2>
-  <ul>
+  <div class="section-bar">
+    <h2 class="section-label">相关文章</h2>
+  </div>
+  <div class="related-grid">
     ${post.related
       .map(
         (r) =>
-          `<li><a href="${escapeAttr(r.url)}">${escapeHtml(r.title)}</a> <small>(${escapeHtml(r.dateDisplay)} · ${escapeHtml(r.category)})</small></li>`
+          `<a class="related-card" href="${escapeAttr(r.url)}"><span class="related-card-title">${escapeHtml(r.title)}</span><span class="related-card-meta">${escapeHtml(r.dateDisplay)} · ${escapeHtml(r.category)}</span></a>`
       )
       .join("\n    ")}
-  </ul>
+  </div>
 </section>`
       : "";
+
+  const discussionUrl = "https://github.com/AMianSleepy/AMianSleepy.me/discussions/categories/announcements";
+  const commentsHtml = post.comments
+    ? `<section
+  class="comments-section"
+  aria-label="评论讨论"
+  data-giscus-section
+  data-repo="AMianSleepy/AMianSleepy.me"
+  data-repo-id="R_kgDOQ6E79g"
+  data-category="Announcements"
+  data-category-id="DIC_kwDOQ6E79s4C2L3u"
+  data-mapping="pathname"
+  data-reactions-enabled="1"
+  data-lang="zh-CN"
+  data-fallback-url="${escapeAttr(discussionUrl)}"
+>
+  <div class="section-bar">
+    <h2 class="section-label">评论与讨论</h2>
+    <a class="comments-ext-link" href="${escapeAttr(discussionUrl)}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
+  </div>
+  <div class="giscus-mount" data-giscus-mount></div>
+  <p class="comments-fallback" data-giscus-fallback hidden>
+    评论组件加载较慢或当前网络无法连接 giscus.app，欢迎直接前往
+    <a href="${escapeAttr(discussionUrl)}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
+    参与讨论。
+  </p>
+  <noscript>
+    <p class="comments-fallback">
+      启用 JavaScript 后可在此直接评论，或前往
+      <a href="${escapeAttr(discussionUrl)}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
+      参与讨论。
+    </p>
+  </noscript>
+</section>`
+    : "";
 
   const ogImageMeta = post.cover
     ? `<meta property="og:image" content="${escapeAttr(
@@ -354,11 +501,90 @@ export function buildPostHtml(
     category: escapeHtml(post.category),
     wordCount: post.wordCount,
     readingTimeMinutes: post.readingTimeMinutes,
-    badgesHtml: badges.join(" "),
+    badgesRowHtml,
     tagsHtml,
-    tocHtml,
+    tocShellClass,
+    tocMobileHtml,
+    tocSidebarHtml,
     contentHtml: post.html,
     postNavHtml,
     relatedHtml,
+    commentsHtml,
   });
+}
+
+function escapeXml(str: string): string {
+  return str
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+function wrapCdata(html: string): string {
+  return `<![CDATA[${html.replaceAll("]]>", "]]]]><![CDATA[>")}]]>`;
+}
+
+function absolutizeRootUrls(html: string, siteUrl: string): string {
+  return html.replace(
+    /(\b(?:href|src|poster)=)(["'])\/(?!\/)([^"']*)\2/gi,
+    `$1$2${siteUrl}/$3$2`
+  );
+}
+
+/**
+ * 生成标准 RSS 2.0 全文订阅源（/blog/feed.xml），兼容阅读器与 AI 资讯聚合器。
+ */
+export function buildRssFeed(siteUrl: string, listedPosts: PostRecord[]): string {
+  const feedUrl = `${siteUrl}/blog/feed.xml`;
+  const lastBuild =
+    listedPosts.length > 0
+      ? new Date(
+          listedPosts.reduce((max, p) => {
+            const t = new Date(p.updated).getTime();
+            return t > max ? t : max;
+          }, 0)
+        ).toUTCString()
+      : new Date().toUTCString();
+
+  const itemsXml = listedPosts
+    .map((post) => {
+      const link = `${siteUrl}${post.url}`;
+      const pubDate = new Date(post.date).toUTCString();
+      const categoriesXml = [
+        `<category>${escapeXml(post.category)}</category>`,
+        ...post.tags.map((t) => `<category>${escapeXml(t)}</category>`),
+      ].join("\n      ");
+
+      const demoNote = post.hasDemo
+        ? `\n<p><em>本文包含交互式演示，建议前往网页体验：<a href="${escapeAttr(link)}">${escapeHtml(post.title)} →</a></em></p>`
+        : "";
+      const fullHtml = absolutizeRootUrls(`${post.html}${demoNote}`, siteUrl);
+
+      return `    <item>
+      <title>${escapeXml(post.title)}</title>
+      <link>${escapeXml(link)}</link>
+      <guid isPermaLink="true">${escapeXml(link)}</guid>
+      <pubDate>${escapeXml(pubDate)}</pubDate>
+      <description>${escapeXml(post.excerpt || post.title)}</description>
+      ${categoriesXml}
+      <content:encoded>${wrapCdata(fullHtml)}</content:encoded>
+    </item>`;
+    })
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>${escapeXml(DEFAULT_SITE_TITLE)} Blog</title>
+    <link>${escapeXml(`${siteUrl}/blog/`)}</link>
+    <description>${escapeXml("记录真实踩坑、工程权衡与可交互前端实验。")}</description>
+    <language>zh-CN</language>
+    <lastBuildDate>${escapeXml(lastBuild)}</lastBuildDate>
+    <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml" />
+${itemsXml}
+  </channel>
+</rss>
+`;
 }
