@@ -342,7 +342,7 @@
         </div>
 
         <div class="contact">
-          <form class="contact-form" data-contact-form data-contact-endpoint="https://contact.amiansleepy.me/api/contact" novalidate>
+          <form class="contact-form" data-contact-form data-contact-endpoint="https://contact.amiansleepy.me/api/contact" data-turnstile-sitekey="" novalidate>
             <div class="field">
               <label for="name">称呼</label>
               <input id="name" name="name" autocomplete="name" required maxlength="60" />
@@ -355,10 +355,11 @@
               <label for="message">内容</label>
               <textarea id="message" name="message" rows="5" required maxlength="1200"></textarea>
             </div>
-            <div class="hp-field" aria-hidden="true">
+            <div class="hp-field" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none">
               <label for="website">网站</label>
               <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
             </div>
+            <div class="turnstile-slot" data-turnstile-slot hidden></div>
 
             <div class="form-row">
               <button class="btn primary" type="submit" data-submit-btn>发送</button>

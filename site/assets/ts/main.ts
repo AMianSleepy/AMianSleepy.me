@@ -5,6 +5,8 @@ export interface ContactPayload {
   email: string;
   message: string;
   website?: string;
+  turnstileToken?: string;
+  elapsedMs?: number;
 }
 
 const THEME_STORAGE_KEY = "theme";
@@ -136,6 +138,45 @@ function setFormHint(hint: HTMLElement, text: string, state: "idle" | "success" 
   hint.classList.toggle("is-error", state === "error");
 }
 
+interface TurnstileApi {
+  render(
+    container: HTMLElement,
+    options: {
+      sitekey: string;
+      theme?: "light" | "dark" | "auto";
+      callback?: (token: string) => void;
+      "expired-callback"?: () => void;
+      "error-callback"?: () => void;
+    }
+  ): string;
+  reset(widgetId?: string): void;
+}
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
+
+let turnstileScriptPromise: Promise<void> | null = null;
+function loadTurnstileScript(): Promise<void> {
+  if (window.turnstile) return Promise.resolve();
+  if (turnstileScriptPromise) return turnstileScriptPromise;
+  turnstileScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.defer = true;
+    script.addEventListener("load", () => resolve());
+    script.addEventListener("error", () => {
+      turnstileScriptPromise = null;
+      reject(new Error("Turnstile load failed"));
+    });
+    document.head.appendChild(script);
+  });
+  return turnstileScriptPromise;
+}
+
 export function initContactForm(): void {
   const form = document.querySelector("[data-contact-form]");
   const hint = document.querySelector("[data-form-hint]");
@@ -144,6 +185,37 @@ export function initContactForm(): void {
 
   const submitBtn = form.querySelector("[data-submit-btn]");
   const submitButton = submitBtn instanceof HTMLButtonElement ? submitBtn : null;
+  const turnstileSlot = form.querySelector("[data-turnstile-slot]");
+  const sitekey = form.dataset.turnstileSitekey?.trim() || "";
+  const formLoadedAt = Date.now();
+
+  let turnstileToken = "";
+  let turnstileWidgetId: string | null = null;
+
+  if (sitekey && turnstileSlot instanceof HTMLElement) {
+    turnstileSlot.hidden = false;
+    loadTurnstileScript()
+      .then(() => {
+        if (!window.turnstile) return;
+        const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+        turnstileWidgetId = window.turnstile.render(turnstileSlot, {
+          sitekey,
+          theme,
+          callback: (token: string) => {
+            turnstileToken = token;
+          },
+          "expired-callback": () => {
+            turnstileToken = "";
+          },
+          "error-callback": () => {
+            turnstileToken = "";
+          }
+        });
+      })
+      .catch(() => {
+        setFormHint(hint, "人机验证组件加载失败，可稍后刷新或点击右侧「邮件联系」。", "error");
+      });
+  }
 
   form.addEventListener("submit", async (ev: SubmitEvent) => {
     ev.preventDefault();
@@ -153,7 +225,9 @@ export function initContactForm(): void {
       name: String(fd.get("name") ?? "").trim(),
       email: String(fd.get("email") ?? "").trim(),
       message: String(fd.get("message") ?? "").trim(),
-      website: String(fd.get("website") ?? "").trim()
+      website: String(fd.get("website") ?? "").trim(),
+      elapsedMs: Date.now() - formLoadedAt,
+      ...(sitekey ? { turnstileToken } : {})
     };
 
     if (!payload.name || !payload.email || !payload.message) {
@@ -166,6 +240,10 @@ export function initContactForm(): void {
     }
     if (payload.name.length > 60 || payload.email.length > 120 || payload.message.length > 1200) {
       setFormHint(hint, "输入内容超出长度限制，请精简后再试。", "error");
+      return;
+    }
+    if (sitekey && !turnstileToken) {
+      setFormHint(hint, "请先完成人机验证后再发送。", "error");
       return;
     }
 
@@ -192,6 +270,10 @@ export function initContactForm(): void {
         : "";
       setFormHint(hint, `发送失败${detail}，请稍后重试，或点击右侧「邮件联系」。`, "error");
     } finally {
+      if (sitekey && turnstileWidgetId !== null && window.turnstile) {
+        turnstileToken = "";
+        window.turnstile.reset(turnstileWidgetId);
+      }
       if (submitButton) {
         submitButton.disabled = false;
         submitButton.textContent = originalLabel;

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -475,16 +476,57 @@ async function main(): Promise<void> {
   );
   fs.writeFileSync(path.join(OUT_DIR, "llms.txt"), buildRootLlmsTxt(siteUrl, listedPosts), "utf8");
 
-  // 注入首页 #blog 卡片（精选 featured 优先，不足 3 篇按最新文章补齐）
+  const fileHashCache = new Map<string, string>();
+  const getShortHash = (absFile: string): string | null => {
+    const cached = fileHashCache.get(absFile);
+    if (cached) return cached;
+    if (!fs.existsSync(absFile) || !fs.statSync(absFile).isFile()) return null;
+    const hash = crypto
+      .createHash("sha256")
+      .update(fs.readFileSync(absFile))
+      .digest("hex")
+      .slice(0, 8);
+    fileHashCache.set(absFile, hash);
+    return hash;
+  };
+
+  const bustAssetUrls = (html: string, htmlFilePath: string): string =>
+    html.replace(
+      /(\b(?:href|src)=)(["'])([^"'?#]+\.(?:css|js))(\2)/gi,
+      (full, prefix: string, quote: string, urlPath: string) => {
+        if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(urlPath)) return full;
+        const absTarget = urlPath.startsWith("/")
+          ? path.join(OUT_DIR, urlPath.slice(1))
+          : path.resolve(path.dirname(htmlFilePath), urlPath);
+        const hash = getShortHash(absTarget);
+        return hash ? `${prefix}${quote}${urlPath}?v=${hash}${quote}` : full;
+      }
+    );
+
+  // 注入首页 #blog 卡片并追加静态资源哈希版本参数（杜绝 HTML/CSS/JS 缓存错位）
   const outIndexPath = path.join(OUT_DIR, "index.html");
   if (fs.existsSync(outIndexPath)) {
     const rawIndexHtml = fs.readFileSync(outIndexPath, "utf8");
     const cardsHtml = buildHomeBlogCardsHtml(listedPosts, 3);
     const updatedIndexHtml = injectHomeBlogCards(rawIndexHtml, cardsHtml);
     if (updatedIndexHtml !== null) {
-      fs.writeFileSync(outIndexPath, updatedIndexHtml, "utf8");
+      fs.writeFileSync(outIndexPath, bustAssetUrls(updatedIndexHtml, outIndexPath), "utf8");
     } else {
       warnings.warn("未在 site/index.html 中找到 BLOG_CARDS_START/END 标记，已跳过首页卡片注入");
+      fs.writeFileSync(outIndexPath, bustAssetUrls(rawIndexHtml, outIndexPath), "utf8");
+    }
+  }
+
+  const blogListHtmlPath = path.join(BLOG_OUT_DIR, "index.html");
+  if (fs.existsSync(blogListHtmlPath)) {
+    const rawList = fs.readFileSync(blogListHtmlPath, "utf8");
+    fs.writeFileSync(blogListHtmlPath, bustAssetUrls(rawList, blogListHtmlPath), "utf8");
+  }
+  for (const post of allPosts) {
+    const postHtmlPath = path.join(BLOG_OUT_DIR, post.slug, "index.html");
+    if (fs.existsSync(postHtmlPath)) {
+      const rawPost = fs.readFileSync(postHtmlPath, "utf8");
+      fs.writeFileSync(postHtmlPath, bustAssetUrls(rawPost, postHtmlPath), "utf8");
     }
   }
 

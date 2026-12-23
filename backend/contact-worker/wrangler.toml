@@ -2,16 +2,20 @@ name = "amiansleepy-contact"
 main = "src/index.ts"
 compatibility_date = "2026-01-01"
 
+# Cloudflare 原生 Email Service 发信绑定（无需任何 API Key）
+[[send_email]]
+name = "EMAIL"
+
 [vars]
-# 多个允许的来源用英文逗号分隔；本地调试需要时可临时加上 http://127.0.0.1:4173
+# 多个允许的来源用英文逗号分隔
 ALLOWED_ORIGIN = "https://amiansleepy.me"
 
-# 若域名 DNS 托管在 Cloudflare，推荐绑定自定义子域名以提升国内访问稳定性：
+# 推荐绑定自定义子域名（已部署可保留）：
 # [[routes]]
-# pattern = "api.amiansleepy.me"
+# pattern = "contact.amiansleepy.me"
 # custom_domain = true
 
-# 以下敏感配置绝不要写在这里，请通过 Cloudflare 后台 Secrets / Variables 或 wrangler secret put 设置：
-# - RESEND_API_KEY
-# - TARGET_EMAIL
-# - FROM_EMAIL
+# 以下敏感/可随时切换的配置绝不要写在这里，请在 Cloudflare 后台 Secrets / Variables 中设置：
+# - TARGET_EMAIL          （需先在 Email Routing -> Destination Addresses 中验证）
+# - FROM_EMAIL            （例如：noreply@amiansleepy.me，所属域名需在 Email Sending 中完成接入）
+# - TURNSTILE_SECRET_KEY  （可选：开启 Turnstile 防轰炸时填入，与前端 data-turnstile-sitekey 配对）
