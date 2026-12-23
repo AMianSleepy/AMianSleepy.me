@@ -1,0 +1,17 @@
+name = "amiansleepy-contact"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+# 多个允许的来源用英文逗号分隔；本地调试需要时可临时加上 http://127.0.0.1:4173
+ALLOWED_ORIGIN = "https://amiansleepy.me"
+
+# 若域名 DNS 托管在 Cloudflare，推荐绑定自定义子域名以提升国内访问稳定性：
+# [[routes]]
+# pattern = "api.amiansleepy.me"
+# custom_domain = true
+
+# 以下敏感配置绝不要写在这里，请通过 Cloudflare 后台 Secrets / Variables 或 wrangler secret put 设置：
+# - RESEND_API_KEY
+# - TARGET_EMAIL
+# - FROM_EMAIL

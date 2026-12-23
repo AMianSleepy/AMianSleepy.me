@@ -4,6 +4,7 @@ export interface ContactPayload {
   name: string;
   email: string;
   message: string;
+  website?: string;
 }
 
 const THEME_STORAGE_KEY = "theme";
@@ -94,23 +95,45 @@ export function initYear(): void {
   if (el) el.textContent = String(new Date().getFullYear());
 }
 
-async function tryPostContact(payload: ContactPayload): Promise<void> {
-  const res = await fetch("/api/contact", {
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function resolveContactEndpoint(form: HTMLFormElement): string | null {
+  const configured = form.dataset.contactEndpoint?.trim() || "";
+  if (configured) return configured;
+
+  const host = window.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") {
+    return "/api/contact";
+  }
+  return null;
+}
+
+async function postContact(endpoint: string, payload: ContactPayload): Promise<void> {
+  const res = await fetch(endpoint, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json"
+    },
     body: JSON.stringify(payload)
   });
 
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(text || `HTTP ${res.status}`);
+    let message = "";
+    try {
+      const data = (await res.json()) as { error?: unknown };
+      if (typeof data.error === "string") message = data.error;
+    } catch {
+      // ignore non-JSON body
+    }
+    throw new Error(message || `HTTP ${res.status}`);
   }
 }
 
-function buildMailto(payload: ContactPayload): string {
-  const subject = encodeURIComponent(`来自个人主页的联系：${payload.name}`);
-  const body = encodeURIComponent(`称呼：${payload.name}\n邮箱：${payload.email}\n\n${payload.message}`);
-  return `mailto:ShiYi@amiansleepy.me?subject=${subject}&body=${body}`;
+function setFormHint(hint: HTMLElement, text: string, state: "idle" | "success" | "error"): void {
+  hint.textContent = text;
+  hint.classList.toggle("is-success", state === "success");
+  hint.classList.toggle("is-error", state === "error");
 }
 
 export function initContactForm(): void {
@@ -119,6 +142,9 @@ export function initContactForm(): void {
   if (!(form instanceof HTMLFormElement)) return;
   if (!(hint instanceof HTMLElement)) return;
 
+  const submitBtn = form.querySelector("[data-submit-btn]");
+  const submitButton = submitBtn instanceof HTMLButtonElement ? submitBtn : null;
+
   form.addEventListener("submit", async (ev: SubmitEvent) => {
     ev.preventDefault();
 
@@ -126,23 +152,50 @@ export function initContactForm(): void {
     const payload: ContactPayload = {
       name: String(fd.get("name") ?? "").trim(),
       email: String(fd.get("email") ?? "").trim(),
-      message: String(fd.get("message") ?? "").trim()
+      message: String(fd.get("message") ?? "").trim(),
+      website: String(fd.get("website") ?? "").trim()
     };
 
     if (!payload.name || !payload.email || !payload.message) {
-      hint.textContent = "请完整填写后再发送。";
+      setFormHint(hint, "请完整填写称呼、邮箱和内容后再发送。", "error");
+      return;
+    }
+    if (!EMAIL_PATTERN.test(payload.email)) {
+      setFormHint(hint, "请输入有效的邮箱地址。", "error");
+      return;
+    }
+    if (payload.name.length > 60 || payload.email.length > 120 || payload.message.length > 1200) {
+      setFormHint(hint, "输入内容超出长度限制，请精简后再试。", "error");
       return;
     }
 
-    hint.textContent = "正在发送…";
+    const endpoint = resolveContactEndpoint(form);
+    if (!endpoint) {
+      setFormHint(hint, "表单服务暂未启用，请点击右侧「邮件联系」发送。", "error");
+      return;
+    }
+
+    const originalLabel = submitButton?.textContent || "发送";
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = "发送中…";
+    }
+    setFormHint(hint, "正在发送…", "idle");
 
     try {
-      await tryPostContact(payload);
-      hint.textContent = "已提交成功（后端已接收）。";
+      await postContact(endpoint, payload);
+      setFormHint(hint, "留言已发送，感谢联系！", "success");
       form.reset();
-    } catch {
-      hint.textContent = "未检测到后端服务，已为你打开邮件客户端继续发送。";
-      window.location.href = buildMailto(payload);
+    } catch (err) {
+      const detail = err instanceof Error && err.message && !err.message.startsWith("HTTP ")
+        ? `（${err.message}）`
+        : "";
+      setFormHint(hint, `发送失败${detail}，请稍后重试，或点击右侧「邮件联系」。`, "error");
+    } finally {
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.textContent = originalLabel;
+      }
     }
   });
 }

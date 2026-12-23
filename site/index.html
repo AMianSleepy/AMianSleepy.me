@@ -68,7 +68,6 @@
 
         <nav class="nav" id="primary-nav" aria-label="主导航">
           <a href="./resume.html">简历</a>
-          <a href="./christmas/" target="_blank" rel="noopener noreferrer">圣诞贺卡</a>
           <a href="#projects">作品</a>
           <a href="#skills">技能</a>
           <a href="#blog">文章</a>
@@ -339,11 +338,11 @@
       <div class="container">
         <div class="section-head">
           <h2 class="section-title" id="contact-title">联系表单</h2>
-          <p class="section-desc">默认静态；若后端可用将自动 POST 到 API。</p>
+          <p class="section-desc">填写表单即可留言，也可点击「邮件联系」直接发送。</p>
         </div>
 
         <div class="contact">
-          <form class="contact-form" data-contact-form>
+          <form class="contact-form" data-contact-form data-contact-endpoint="" novalidate>
             <div class="field">
               <label for="name">称呼</label>
               <input id="name" name="name" autocomplete="name" required maxlength="60" />
@@ -356,10 +355,14 @@
               <label for="message">内容</label>
               <textarea id="message" name="message" rows="5" required maxlength="1200"></textarea>
             </div>
+            <div class="hp-field" aria-hidden="true">
+              <label for="website">网站</label>
+              <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+            </div>
 
             <div class="form-row">
-              <button class="btn primary" type="submit">发送</button>
-              <a class="btn" href="mailto:ShiYi@amiansleepy.me">邮件联系</a>
+              <button class="btn primary" type="submit" data-submit-btn>发送</button>
+              <a class="btn ghost" href="mailto:ShiYi@amiansleepy.me">邮件联系</a>
               <p class="form-hint" data-form-hint aria-live="polite"></p>
             </div>
           </form>
