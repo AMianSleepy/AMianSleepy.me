@@ -237,13 +237,26 @@ export default {
       }
 
       const now = new Date();
+      // 单 IP 每小时最多 5 封（明示 429）
+      if (clientIp) {
+        const ipHourKey = `iph:${clientIp}:${now.toISOString().slice(0, 13)}`;
+        const ipHourCount = Number((await env.RATE_KV.get(ipHourKey)) || 0);
+        if (ipHourCount >= 5) {
+          return jsonResponse(
+            { error: "发送过于频繁，请一小时后再试", retryAfter: 3600 },
+            429,
+            corsHeaders
+          );
+        }
+        await env.RATE_KV.put(ipHourKey, String(ipHourCount + 1), { expirationTtl: 7200 });
+      }
       const hourKey = `h:${now.toISOString().slice(0, 13)}`;
       const dayKey = `d:${now.toISOString().slice(0, 10)}`;
       const [hourCount, dayCount] = await Promise.all([
         env.RATE_KV.get(hourKey).then((v) => Number(v || 0)),
         env.RATE_KV.get(dayKey).then((v) => Number(v || 0)),
       ]);
-      if (hourCount >= 5 || dayCount >= 10) {
+      if (hourCount >= 20 || dayCount >= 50) {
         console.error("[contact-worker] 全局熔断触发", hourKey, hourCount, dayKey, dayCount);
         return jsonResponse({ ok: true }, 202, corsHeaders);
       }
