@@ -337,11 +337,23 @@
     <section class="section" id="contact" aria-labelledby="contact-title">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title" id="contact-title">联系我</h2>
-          <p class="section-desc">选择留言意向，或直接复制邮箱联系。</p>
+          <h2 class="section-title" id="contact-title">留个言</h2>
+          <p class="section-desc">技术交流、合作意向或随便聊聊。</p>
         </div>
 
         <div class="contact">
+          <div class="contact-bar" aria-label="直接联系方式">
+            <button class="copy-email-btn" type="button" data-copy-email="hi@amiansleepy.me" aria-label="复制邮箱 hi@amiansleepy.me">
+              <span class="copy-email-text">hi@amiansleepy.me</span>
+              <span class="copy-email-badge" data-copy-badge>复制</span>
+            </button>
+            <div class="contact-bar-meta">
+              <span>24小时内回复</span>
+              <span class="contact-bar-sep" aria-hidden="true">·</span>
+              <a class="contact-mailto" href="mailto:hi@amiansleepy.me">直接发邮件 ↗</a>
+            </div>
+          </div>
+
           <form class="contact-form" data-contact-form data-contact-endpoint="https://contact.amiansleepy.me/api/contact" data-turnstile-sitekey="0x4AAAAAAG-StkONGzpnudb1" novalidate>
             <div class="field">
               <span class="field-label">留言意向</span>
@@ -349,10 +361,10 @@
                 <button class="intent-chip" type="button" role="radio" aria-checked="false" data-intent="hiring">
                   <span aria-hidden="true">💼</span><span>合作/面试</span>
                 </button>
-                <button class="intent-chip is-active" type="button" role="radio" aria-checked="true" data-intent="tech">
+                <button class="intent-chip" type="button" role="radio" aria-checked="false" data-intent="tech">
                   <span aria-hidden="true">🛠️</span><span>技术交流</span>
                 </button>
-                <button class="intent-chip" type="button" role="radio" aria-checked="false" data-intent="casual">
+                <button class="intent-chip is-active" type="button" role="radio" aria-checked="true" data-intent="casual">
                   <span aria-hidden="true">💬</span><span>随便聊聊</span>
                 </button>
               </div>
@@ -360,22 +372,22 @@
 
             <div class="field" data-field="name">
               <label for="name">称呼</label>
-              <input id="name" name="name" autocomplete="name" required maxlength="60" placeholder="怎么称呼你" />
+              <input id="name" name="name" autocomplete="name" required maxlength="60" placeholder="怎么称呼您（昵称即可）" />
               <p class="field-error" data-field-error="name" hidden></p>
             </div>
 
             <div class="field" data-field="email">
               <label for="email">
                 <span>邮箱</span>
-                <span class="field-note" data-email-note>必填，便于回复</span>
+                <span class="field-note" data-email-note>选填，如需回复请填写</span>
               </label>
-              <input id="email" name="email" type="email" autocomplete="email" required maxlength="120" placeholder="you@example.com" />
+              <input id="email" name="email" type="email" autocomplete="email" maxlength="120" placeholder="选填，留邮箱可收到回复" />
               <p class="field-error" data-field-error="email" hidden></p>
             </div>
 
             <div class="field" data-field="message">
               <label for="message">内容</label>
-              <textarea id="message" name="message" rows="5" required maxlength="1200" placeholder="聊聊某个技术问题、文章想法或开源项目…"></textarea>
+              <textarea id="message" name="message" rows="5" required maxlength="1200" placeholder="随便说点什么，打个招呼、催更或留句反馈…"></textarea>
               <p class="field-error" data-field-error="message" hidden></p>
             </div>
 
@@ -402,27 +414,6 @@
               <p class="form-hint" data-form-hint aria-live="polite" hidden></p>
             </div>
           </form>
-
-          <aside class="contact-aside" aria-label="直接联系方式">
-            <div class="aside-panel">
-              <h3 class="panel-title">直接联系</h3>
-              <button class="copy-email-btn" type="button" data-copy-email="hi@amiansleepy.me" aria-label="复制邮箱 hi@amiansleepy.me">
-                <span class="copy-email-text">hi@amiansleepy.me</span>
-                <span class="copy-email-badge" data-copy-badge>复制</span>
-              </button>
-              <div class="aside-meta">
-                <span>24小时内回复</span>
-                <a class="aside-mailto" href="mailto:hi@amiansleepy.me">直接发邮件 ↗</a>
-              </div>
-              <div class="panel-divider"></div>
-              <h4 class="aside-subtitle">快速链接</h4>
-              <ul class="list">
-                <li><a class="link" href="https://github.com/AMianSleepy" target="_blank" rel="noreferrer">GitHub</a></li>
-                <li><a class="link" href="#projects">作品集</a></li>
-                <li><a class="link" href="./blog/">博客</a></li>
-              </ul>
-            </div>
-          </aside>
         </div>
       </div>
     </section>

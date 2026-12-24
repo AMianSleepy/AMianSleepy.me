@@ -91,21 +91,21 @@ const INTENT_CONFIG = {
     hiring: {
         emailRequired: true,
         emailNote: "必填，便于联系",
-        namePlaceholder: "怎么称呼你 / 公司或团队",
+        namePlaceholder: "怎么称呼您 / 公司或团队",
         emailPlaceholder: "hr@company.com",
         messagePlaceholder: "简单介绍岗位方向、合作内容或联系方式…"
     },
     tech: {
         emailRequired: true,
         emailNote: "必填，便于回复",
-        namePlaceholder: "怎么称呼你",
+        namePlaceholder: "怎么称呼您",
         emailPlaceholder: "you@example.com",
         messagePlaceholder: "聊聊某个技术问题、文章想法或开源项目…"
     },
     casual: {
         emailRequired: false,
         emailNote: "选填，如需回复请填写",
-        namePlaceholder: "怎么称呼你（昵称即可）",
+        namePlaceholder: "怎么称呼您（昵称即可）",
         emailPlaceholder: "选填，留邮箱可收到回复",
         messagePlaceholder: "随便说点什么，打个招呼、催更或留句反馈…"
     }
@@ -122,7 +122,7 @@ function readContactDraft() {
         if (!parsed || typeof parsed !== "object")
             return null;
         return {
-            intent: isContactIntent(parsed.intent) ? parsed.intent : "tech",
+            intent: isContactIntent(parsed.intent) ? parsed.intent : "casual",
             name: typeof parsed.name === "string" ? parsed.name : "",
             email: typeof parsed.email === "string" ? parsed.email : "",
             message: typeof parsed.message === "string" ? parsed.message : ""
@@ -264,7 +264,7 @@ export function initContactForm() {
     const turnstileSlot = form.querySelector("[data-turnstile-slot]");
     const sitekey = form.dataset.turnstileSitekey?.trim() || "";
     const formLoadedAt = Date.now();
-    let currentIntent = "tech";
+    let currentIntent = "casual";
     let turnstileToken = "";
     let turnstileWidgetId = null;
     let btnState = "idle";
@@ -427,7 +427,7 @@ export function initContactForm() {
         applyIntent(storedDraft.intent, false);
     }
     else {
-        applyIntent("tech", false);
+        applyIntent("casual", false);
     }
     const storedCooldownUntil = readCooldownUntil();
     if (storedCooldownUntil > Date.now()) {
@@ -464,14 +464,11 @@ export function initContactForm() {
             submitButton.classList.remove("is-shaking");
         }
     });
-    // 失焦校验 + 输入修复即时清除 + 草稿保存
+    // 草稿保存 + 提交报错后重新输入修正时即时清除红框（仅在点击发送时触发校验）
     ["name", "email", "message"].forEach((field) => {
         const input = fieldElements[field].input;
         if (!input)
             return;
-        input.addEventListener("blur", () => {
-            setFieldError(field, validateField(field));
-        });
         input.addEventListener("input", () => {
             saveDraft();
             if (fieldElements[field].wrapper?.classList.contains("is-invalid")) {
@@ -506,7 +503,7 @@ export function initContactForm() {
             });
         })
             .catch(() => {
-            setFormHint(hint, "人机验证组件加载失败，可稍后刷新或直接复制右侧邮箱联系。", "error");
+            setFormHint(hint, "人机验证组件加载失败，可稍后刷新或直接复制上方邮箱联系。", "error");
         });
     }
     form.addEventListener("submit", async (ev) => {
@@ -533,7 +530,7 @@ export function initContactForm() {
         }
         const endpoint = resolveContactEndpoint(form);
         if (!endpoint) {
-            setFormHint(hint, "表单服务暂未启用，请直接复制右侧邮箱联系。", "error");
+            setFormHint(hint, "表单服务暂未启用，请直接复制上方邮箱联系。", "error");
             triggerShake();
             return;
         }
