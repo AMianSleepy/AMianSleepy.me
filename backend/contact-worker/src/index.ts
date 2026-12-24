@@ -243,7 +243,7 @@ export default {
         env.RATE_KV.get(hourKey).then((v) => Number(v || 0)),
         env.RATE_KV.get(dayKey).then((v) => Number(v || 0)),
       ]);
-      if (hourCount >= 20 || dayCount >= 50) {
+      if (hourCount >= 5 || dayCount >= 10) {
         console.error("[contact-worker] 全局熔断触发", hourKey, hourCount, dayKey, dayCount);
         return jsonResponse({ ok: true }, 202, corsHeaders);
       }
