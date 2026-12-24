@@ -83,6 +83,97 @@ export function initYear() {
         el.textContent = String(new Date().getFullYear());
 }
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CONTACT_DRAFT_KEY = "contact_draft_v1";
+const CONTACT_COOLDOWN_KEY = "contact_cooldown_until";
+const DEFAULT_COOLDOWN_SECONDS = 60;
+const SUCCESS_HOLD_MS = 2500;
+const INTENT_CONFIG = {
+    hiring: {
+        emailRequired: true,
+        emailNote: "必填，便于联系",
+        namePlaceholder: "怎么称呼你 / 公司或团队",
+        emailPlaceholder: "hr@company.com",
+        messagePlaceholder: "简单介绍岗位方向、合作内容或联系方式…"
+    },
+    tech: {
+        emailRequired: true,
+        emailNote: "必填，便于回复",
+        namePlaceholder: "怎么称呼你",
+        emailPlaceholder: "you@example.com",
+        messagePlaceholder: "聊聊某个技术问题、文章想法或开源项目…"
+    },
+    casual: {
+        emailRequired: false,
+        emailNote: "选填，如需回复请填写",
+        namePlaceholder: "怎么称呼你（昵称即可）",
+        emailPlaceholder: "选填，留邮箱可收到回复",
+        messagePlaceholder: "随便说点什么，打个招呼、催更或留句反馈…"
+    }
+};
+function isContactIntent(value) {
+    return value === "hiring" || value === "tech" || value === "casual";
+}
+function readContactDraft() {
+    try {
+        const raw = sessionStorage.getItem(CONTACT_DRAFT_KEY);
+        if (!raw)
+            return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object")
+            return null;
+        return {
+            intent: isContactIntent(parsed.intent) ? parsed.intent : "tech",
+            name: typeof parsed.name === "string" ? parsed.name : "",
+            email: typeof parsed.email === "string" ? parsed.email : "",
+            message: typeof parsed.message === "string" ? parsed.message : ""
+        };
+    }
+    catch {
+        return null;
+    }
+}
+function writeContactDraft(draft) {
+    try {
+        sessionStorage.setItem(CONTACT_DRAFT_KEY, JSON.stringify(draft));
+    }
+    catch {
+        // ignore
+    }
+}
+function clearContactDraft() {
+    try {
+        sessionStorage.removeItem(CONTACT_DRAFT_KEY);
+    }
+    catch {
+        // ignore
+    }
+}
+function readCooldownUntil() {
+    try {
+        const raw = sessionStorage.getItem(CONTACT_COOLDOWN_KEY);
+        const num = Number(raw || 0);
+        return Number.isFinite(num) ? num : 0;
+    }
+    catch {
+        return 0;
+    }
+}
+function writeCooldownUntil(timestampMs) {
+    try {
+        sessionStorage.setItem(CONTACT_COOLDOWN_KEY, String(timestampMs));
+    }
+    catch {
+        // ignore
+    }
+}
+function clearCooldownUntil() {
+    try {
+        sessionStorage.removeItem(CONTACT_COOLDOWN_KEY);
+    }
+    catch {
+        // ignore
+    }
+}
 function resolveContactEndpoint(form) {
     const configured = form.dataset.contactEndpoint?.trim() || "";
     if (configured)
@@ -92,6 +183,16 @@ function resolveContactEndpoint(form) {
         return "/api/contact";
     }
     return null;
+}
+class ContactRequestError extends Error {
+    status;
+    retryAfter;
+    constructor(message, status, retryAfter) {
+        super(message);
+        this.name = "ContactRequestError";
+        this.status = status;
+        this.retryAfter = retryAfter;
+    }
 }
 async function postContact(endpoint, payload) {
     const res = await fetch(endpoint, {
@@ -104,19 +205,24 @@ async function postContact(endpoint, payload) {
     });
     if (!res.ok) {
         let message = "";
+        let retryAfter;
         try {
             const data = (await res.json());
             if (typeof data.error === "string")
                 message = data.error;
+            if (typeof data.retryAfter === "number" && Number.isFinite(data.retryAfter) && data.retryAfter > 0) {
+                retryAfter = Math.ceil(data.retryAfter);
+            }
         }
         catch {
             // ignore non-JSON body
         }
-        throw new Error(message || `HTTP ${res.status}`);
+        throw new ContactRequestError(message || `HTTP ${res.status}`, res.status, retryAfter);
     }
 }
 function setFormHint(hint, text, state) {
     hint.textContent = text;
+    hint.hidden = !text;
     hint.classList.toggle("is-success", state === "success");
     hint.classList.toggle("is-error", state === "error");
 }
@@ -149,11 +255,232 @@ export function initContactForm() {
         return;
     const submitBtn = form.querySelector("[data-submit-btn]");
     const submitButton = submitBtn instanceof HTMLButtonElement ? submitBtn : null;
+    const submitLabel = submitButton?.querySelector("[data-submit-label]") ?? null;
+    const intentChips = Array.from(form.querySelectorAll("[data-intent]"));
+    const emailNote = form.querySelector("[data-email-note]");
+    const nameInput = form.querySelector("#name");
+    const emailInput = form.querySelector("#email");
+    const messageInput = form.querySelector("#message");
     const turnstileSlot = form.querySelector("[data-turnstile-slot]");
     const sitekey = form.dataset.turnstileSitekey?.trim() || "";
     const formLoadedAt = Date.now();
+    let currentIntent = "tech";
     let turnstileToken = "";
     let turnstileWidgetId = null;
+    let btnState = "idle";
+    let cooldownTimer = null;
+    let successTimer = null;
+    const fieldElements = {
+        name: {
+            wrapper: form.querySelector('[data-field="name"]'),
+            errorEl: form.querySelector('[data-field-error="name"]'),
+            input: nameInput
+        },
+        email: {
+            wrapper: form.querySelector('[data-field="email"]'),
+            errorEl: form.querySelector('[data-field-error="email"]'),
+            input: emailInput
+        },
+        message: {
+            wrapper: form.querySelector('[data-field="message"]'),
+            errorEl: form.querySelector('[data-field-error="message"]'),
+            input: messageInput
+        }
+    };
+    const setFieldError = (field, message) => {
+        const entry = fieldElements[field];
+        entry.wrapper?.classList.toggle("is-invalid", Boolean(message));
+        if (entry.input) {
+            if (message)
+                entry.input.setAttribute("aria-invalid", "true");
+            else
+                entry.input.removeAttribute("aria-invalid");
+        }
+        if (entry.errorEl) {
+            entry.errorEl.textContent = message;
+            entry.errorEl.hidden = !message;
+        }
+    };
+    const clearAllFieldErrors = () => {
+        setFieldError("name", "");
+        setFieldError("email", "");
+        setFieldError("message", "");
+    };
+    const validateField = (field) => {
+        const value = fieldElements[field].input?.value.trim() ?? "";
+        if (field === "name") {
+            if (!value)
+                return "请填写称呼";
+            if (value.length > 60)
+                return "称呼最多 60 个字符";
+            return "";
+        }
+        if (field === "email") {
+            const emailRequired = INTENT_CONFIG[currentIntent].emailRequired;
+            if (!value)
+                return emailRequired ? "请填写邮箱，便于回复" : "";
+            if (!EMAIL_PATTERN.test(value))
+                return "请输入有效的邮箱地址";
+            if (value.length > 120)
+                return "邮箱最多 120 个字符";
+            return "";
+        }
+        if (!value)
+            return "请填写留言内容";
+        if (value.length > 1200)
+            return "内容最多 1200 个字符";
+        return "";
+    };
+    const saveDraft = () => {
+        writeContactDraft({
+            intent: currentIntent,
+            name: nameInput?.value ?? "",
+            email: emailInput?.value ?? "",
+            message: messageInput?.value ?? ""
+        });
+    };
+    const setButtonState = (state, labelText) => {
+        btnState = state;
+        if (!submitButton)
+            return;
+        submitButton.dataset.state = state;
+        submitButton.disabled = state !== "idle";
+        if (submitLabel)
+            submitLabel.textContent = labelText;
+        else
+            submitButton.textContent = labelText;
+    };
+    const triggerShake = () => {
+        if (!submitButton)
+            return;
+        submitButton.classList.remove("is-shaking");
+        void submitButton.offsetWidth;
+        submitButton.classList.add("is-shaking");
+    };
+    const stopTimers = () => {
+        if (cooldownTimer !== null) {
+            window.clearInterval(cooldownTimer);
+            cooldownTimer = null;
+        }
+        if (successTimer !== null) {
+            window.clearTimeout(successTimer);
+            successTimer = null;
+        }
+    };
+    const startCooldown = (untilMs) => {
+        if (cooldownTimer !== null) {
+            window.clearInterval(cooldownTimer);
+            cooldownTimer = null;
+        }
+        const tick = () => {
+            const remaining = Math.ceil((untilMs - Date.now()) / 1000);
+            if (remaining <= 0) {
+                clearCooldownUntil();
+                if (cooldownTimer !== null) {
+                    window.clearInterval(cooldownTimer);
+                    cooldownTimer = null;
+                }
+                setButtonState("idle", "发送");
+                return false;
+            }
+            setButtonState("cooldown", `${remaining}s 后可再发`);
+            return true;
+        };
+        if (tick()) {
+            cooldownTimer = window.setInterval(tick, 500);
+        }
+    };
+    const applyIntent = (nextIntent, persist = true) => {
+        currentIntent = nextIntent;
+        const cfg = INTENT_CONFIG[nextIntent];
+        intentChips.forEach((chip) => {
+            const isActive = chip.dataset.intent === nextIntent;
+            chip.classList.toggle("is-active", isActive);
+            chip.setAttribute("aria-checked", isActive ? "true" : "false");
+            chip.tabIndex = isActive ? 0 : -1;
+        });
+        if (emailNote)
+            emailNote.textContent = cfg.emailNote;
+        if (nameInput)
+            nameInput.placeholder = cfg.namePlaceholder;
+        if (emailInput) {
+            emailInput.required = cfg.emailRequired;
+            emailInput.placeholder = cfg.emailPlaceholder;
+        }
+        if (messageInput)
+            messageInput.placeholder = cfg.messagePlaceholder;
+        if (!cfg.emailRequired && !(emailInput?.value.trim())) {
+            setFieldError("email", "");
+        }
+        if (persist)
+            saveDraft();
+    };
+    // 恢复 sessionStorage 草稿与冷却状态
+    const storedDraft = readContactDraft();
+    if (storedDraft) {
+        if (nameInput)
+            nameInput.value = storedDraft.name;
+        if (emailInput)
+            emailInput.value = storedDraft.email;
+        if (messageInput)
+            messageInput.value = storedDraft.message;
+        applyIntent(storedDraft.intent, false);
+    }
+    else {
+        applyIntent("tech", false);
+    }
+    const storedCooldownUntil = readCooldownUntil();
+    if (storedCooldownUntil > Date.now()) {
+        startCooldown(storedCooldownUntil);
+    }
+    else if (storedCooldownUntil > 0) {
+        clearCooldownUntil();
+    }
+    // 意向芯片点击与键盘方向键切换
+    intentChips.forEach((chip, index) => {
+        chip.addEventListener("click", () => {
+            const next = chip.dataset.intent;
+            if (isContactIntent(next))
+                applyIntent(next);
+        });
+        chip.addEventListener("keydown", (ev) => {
+            if (ev.key !== "ArrowRight" && ev.key !== "ArrowDown" && ev.key !== "ArrowLeft" && ev.key !== "ArrowUp") {
+                return;
+            }
+            ev.preventDefault();
+            const delta = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : -1;
+            const targetIndex = (index + delta + intentChips.length) % intentChips.length;
+            const targetChip = intentChips[targetIndex];
+            const next = targetChip?.dataset.intent;
+            if (targetChip && isContactIntent(next)) {
+                applyIntent(next);
+                targetChip.focus();
+            }
+        });
+    });
+    // 清除动画 class，避免后续重复抖动失效
+    submitButton?.addEventListener("animationend", (ev) => {
+        if (ev.animationName === "iphone-shake") {
+            submitButton.classList.remove("is-shaking");
+        }
+    });
+    // 失焦校验 + 输入修复即时清除 + 草稿保存
+    ["name", "email", "message"].forEach((field) => {
+        const input = fieldElements[field].input;
+        if (!input)
+            return;
+        input.addEventListener("blur", () => {
+            setFieldError(field, validateField(field));
+        });
+        input.addEventListener("input", () => {
+            saveDraft();
+            if (fieldElements[field].wrapper?.classList.contains("is-invalid")) {
+                const err = validateField(field);
+                if (!err)
+                    setFieldError(field, "");
+            }
+        });
+    });
     if (sitekey && turnstileSlot instanceof HTMLElement) {
         turnstileSlot.hidden = false;
         loadTurnstileScript()
@@ -166,6 +493,9 @@ export function initContactForm() {
                 theme,
                 callback: (token) => {
                     turnstileToken = token;
+                    if (hint.textContent?.includes("人机验证")) {
+                        setFormHint(hint, "", "idle");
+                    }
                 },
                 "expired-callback": () => {
                     turnstileToken = "";
@@ -176,13 +506,40 @@ export function initContactForm() {
             });
         })
             .catch(() => {
-            setFormHint(hint, "人机验证组件加载失败，可稍后刷新或点击右侧「邮件联系」。", "error");
+            setFormHint(hint, "人机验证组件加载失败，可稍后刷新或直接复制右侧邮箱联系。", "error");
         });
     }
     form.addEventListener("submit", async (ev) => {
         ev.preventDefault();
+        if (btnState !== "idle")
+            return;
+        const nameErr = validateField("name");
+        const emailErr = validateField("email");
+        const messageErr = validateField("message");
+        setFieldError("name", nameErr);
+        setFieldError("email", emailErr);
+        setFieldError("message", messageErr);
+        const firstInvalidField = nameErr ? "name" : emailErr ? "email" : messageErr ? "message" : null;
+        if (firstInvalidField) {
+            setFormHint(hint, "请检查标注的输入项后再发送。", "error");
+            triggerShake();
+            fieldElements[firstInvalidField].input?.focus();
+            return;
+        }
+        if (sitekey && !turnstileToken) {
+            setFormHint(hint, "请先完成人机验证后再发送。", "error");
+            triggerShake();
+            return;
+        }
+        const endpoint = resolveContactEndpoint(form);
+        if (!endpoint) {
+            setFormHint(hint, "表单服务暂未启用，请直接复制右侧邮箱联系。", "error");
+            triggerShake();
+            return;
+        }
         const fd = new FormData(form);
         const payload = {
+            intent: currentIntent,
             name: String(fd.get("name") ?? "").trim(),
             email: String(fd.get("email") ?? "").trim(),
             message: String(fd.get("message") ?? "").trim(),
@@ -190,54 +547,108 @@ export function initContactForm() {
             elapsedMs: Date.now() - formLoadedAt,
             ...(sitekey ? { turnstileToken } : {})
         };
-        if (!payload.name || !payload.email || !payload.message) {
-            setFormHint(hint, "请完整填写称呼、邮箱和内容后再发送。", "error");
-            return;
-        }
-        if (!EMAIL_PATTERN.test(payload.email)) {
-            setFormHint(hint, "请输入有效的邮箱地址。", "error");
-            return;
-        }
-        if (payload.name.length > 60 || payload.email.length > 120 || payload.message.length > 1200) {
-            setFormHint(hint, "输入内容超出长度限制，请精简后再试。", "error");
-            return;
-        }
-        if (sitekey && !turnstileToken) {
-            setFormHint(hint, "请先完成人机验证后再发送。", "error");
-            return;
-        }
-        const endpoint = resolveContactEndpoint(form);
-        if (!endpoint) {
-            setFormHint(hint, "表单服务暂未启用，请点击右侧「邮件联系」发送。", "error");
-            return;
-        }
-        const originalLabel = submitButton?.textContent || "发送";
-        if (submitButton) {
-            submitButton.disabled = true;
-            submitButton.textContent = "发送中…";
-        }
-        setFormHint(hint, "正在发送…", "idle");
+        setFormHint(hint, "", "idle");
+        setButtonState("sending", "发送中");
+        let transitionedToCooldown = false;
         try {
             await postContact(endpoint, payload);
-            setFormHint(hint, "留言已发送，感谢联系！", "success");
+            const cooldownUntil = Date.now() + DEFAULT_COOLDOWN_SECONDS * 1000;
+            writeCooldownUntil(cooldownUntil);
+            clearContactDraft();
+            clearAllFieldErrors();
+            const keepIntent = currentIntent;
             form.reset();
+            applyIntent(keepIntent, false);
+            stopTimers();
+            setButtonState("success", "已发送");
+            setFormHint(hint, "", "success");
+            transitionedToCooldown = true;
+            successTimer = window.setTimeout(() => {
+                successTimer = null;
+                startCooldown(cooldownUntil);
+            }, SUCCESS_HOLD_MS);
         }
         catch (err) {
-            const detail = err instanceof Error && err.message && !err.message.startsWith("HTTP ")
-                ? `（${err.message}）`
-                : "";
-            setFormHint(hint, `发送失败${detail}，请稍后重试，或点击右侧「邮件联系」。`, "error");
+            if (err instanceof ContactRequestError && err.status === 429) {
+                const seconds = Math.min(Math.max(err.retryAfter ?? DEFAULT_COOLDOWN_SECONDS, 1), 3600);
+                const cooldownUntil = Date.now() + seconds * 1000;
+                writeCooldownUntil(cooldownUntil);
+                setFormHint(hint, err.message || `发送过于频繁，请 ${seconds} 秒后再试。`, "error");
+                triggerShake();
+                startCooldown(cooldownUntil);
+                transitionedToCooldown = true;
+            }
+            else {
+                const detail = err instanceof Error && err.message && !err.message.startsWith("HTTP ")
+                    ? `（${err.message}）`
+                    : "";
+                setFormHint(hint, `发送失败${detail}，内容已保留，请稍后重试。`, "error");
+                triggerShake();
+            }
         }
         finally {
             if (sitekey && turnstileWidgetId !== null && window.turnstile) {
                 turnstileToken = "";
                 window.turnstile.reset(turnstileWidgetId);
             }
-            if (submitButton) {
-                submitButton.disabled = false;
-                submitButton.textContent = originalLabel;
+            if (!transitionedToCooldown) {
+                setButtonState("idle", "发送");
             }
         }
+    });
+}
+async function copyText(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+        catch {
+            // fall through to legacy textarea copy
+        }
+    }
+    try {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.left = "-9999px";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(textarea);
+        return ok;
+    }
+    catch {
+        return false;
+    }
+}
+export function initCopyEmail() {
+    const buttons = document.querySelectorAll("[data-copy-email]");
+    buttons.forEach((btn) => {
+        const email = btn.dataset.copyEmail?.trim() || "";
+        if (!email)
+            return;
+        const badge = btn.querySelector("[data-copy-badge]");
+        const defaultBadge = badge?.textContent || "复制";
+        let resetTimer = null;
+        btn.addEventListener("click", async () => {
+            const ok = await copyText(email);
+            if (!ok)
+                return;
+            if (resetTimer !== null)
+                window.clearTimeout(resetTimer);
+            btn.classList.add("is-copied");
+            if (badge)
+                badge.textContent = "✓ 已复制";
+            resetTimer = window.setTimeout(() => {
+                btn.classList.remove("is-copied");
+                if (badge)
+                    badge.textContent = defaultBadge;
+                resetTimer = null;
+            }, 2000);
+        });
     });
 }
 export function initScrollReveal() {
@@ -260,5 +671,6 @@ initThemeToggle();
 initNavToggle();
 initYear();
 initContactForm();
+initCopyEmail();
 initScrollReveal();
 //# sourceMappingURL=main.js.map

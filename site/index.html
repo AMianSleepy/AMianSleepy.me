@@ -337,44 +337,89 @@
     <section class="section" id="contact" aria-labelledby="contact-title">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title" id="contact-title">联系表单</h2>
-          <p class="section-desc">填写表单即可留言，也可点击「邮件联系」直接发送。</p>
+          <h2 class="section-title" id="contact-title">联系我</h2>
+          <p class="section-desc">选择留言意向，或直接复制邮箱联系。</p>
         </div>
 
         <div class="contact">
           <form class="contact-form" data-contact-form data-contact-endpoint="https://contact.amiansleepy.me/api/contact" data-turnstile-sitekey="0x4AAAAAAG-StkONGzpnudb1" novalidate>
             <div class="field">
+              <span class="field-label">留言意向</span>
+              <div class="intent-group" role="radiogroup" aria-label="留言意向" data-intent-group>
+                <button class="intent-chip" type="button" role="radio" aria-checked="false" data-intent="hiring">
+                  <span aria-hidden="true">💼</span><span>合作/面试</span>
+                </button>
+                <button class="intent-chip is-active" type="button" role="radio" aria-checked="true" data-intent="tech">
+                  <span aria-hidden="true">🛠️</span><span>技术交流</span>
+                </button>
+                <button class="intent-chip" type="button" role="radio" aria-checked="false" data-intent="casual">
+                  <span aria-hidden="true">💬</span><span>随便聊聊</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="field" data-field="name">
               <label for="name">称呼</label>
-              <input id="name" name="name" autocomplete="name" required maxlength="60" />
+              <input id="name" name="name" autocomplete="name" required maxlength="60" placeholder="怎么称呼你" />
+              <p class="field-error" data-field-error="name" hidden></p>
             </div>
-            <div class="field">
-              <label for="email">邮箱</label>
-              <input id="email" name="email" type="email" autocomplete="email" required maxlength="120" />
+
+            <div class="field" data-field="email">
+              <label for="email">
+                <span>邮箱</span>
+                <span class="field-note" data-email-note>必填，便于回复</span>
+              </label>
+              <input id="email" name="email" type="email" autocomplete="email" required maxlength="120" placeholder="you@example.com" />
+              <p class="field-error" data-field-error="email" hidden></p>
             </div>
-            <div class="field">
+
+            <div class="field" data-field="message">
               <label for="message">内容</label>
-              <textarea id="message" name="message" rows="5" required maxlength="1200"></textarea>
+              <textarea id="message" name="message" rows="5" required maxlength="1200" placeholder="聊聊某个技术问题、文章想法或开源项目…"></textarea>
+              <p class="field-error" data-field-error="message" hidden></p>
             </div>
+
             <div class="hp-field" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none">
               <label for="website">网站</label>
               <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
             </div>
+
             <div class="turnstile-slot" data-turnstile-slot hidden></div>
 
             <div class="form-row">
-              <button class="btn primary" type="submit" data-submit-btn>发送</button>
-              <a class="btn ghost" href="mailto:ShiYi@amiansleepy.me">邮件联系</a>
-              <p class="form-hint" data-form-hint aria-live="polite"></p>
+              <button class="btn primary send-btn" type="submit" data-submit-btn data-state="idle">
+                <span class="send-btn-icon" aria-hidden="true">
+                  <svg class="icon-spinner" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.5" stroke-opacity="0.25" />
+                    <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+                  </svg>
+                  <svg class="icon-check" viewBox="0 0 24 24" fill="none">
+                    <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span class="send-btn-label" data-submit-label>发送</span>
+              </button>
+              <p class="form-hint" data-form-hint aria-live="polite" hidden></p>
             </div>
           </form>
 
-          <aside class="contact-aside" aria-label="联系方式">
-            <div class="panel">
-              <h3 class="panel-title">快速链接</h3>
+          <aside class="contact-aside" aria-label="直接联系方式">
+            <div class="aside-panel">
+              <h3 class="panel-title">直接联系</h3>
+              <button class="copy-email-btn" type="button" data-copy-email="hi@amiansleepy.me" aria-label="复制邮箱 hi@amiansleepy.me">
+                <span class="copy-email-text">hi@amiansleepy.me</span>
+                <span class="copy-email-badge" data-copy-badge>复制</span>
+              </button>
+              <div class="aside-meta">
+                <span>24小时内回复</span>
+                <a class="aside-mailto" href="mailto:hi@amiansleepy.me">直接发邮件 ↗</a>
+              </div>
+              <div class="panel-divider"></div>
+              <h4 class="aside-subtitle">快速链接</h4>
               <ul class="list">
                 <li><a class="link" href="https://github.com/AMianSleepy" target="_blank" rel="noreferrer">GitHub</a></li>
                 <li><a class="link" href="#projects">作品集</a></li>
-                <li><a class="link" href="./blog/">文章</a></li>
+                <li><a class="link" href="./blog/">博客</a></li>
               </ul>
             </div>
           </aside>

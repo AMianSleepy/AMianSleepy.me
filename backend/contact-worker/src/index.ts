@@ -13,16 +13,35 @@ export interface Env {
   ALLOWED_ORIGIN: string;
 }
 
+type ContactIntent = "hiring" | "tech" | "casual";
+
 interface ContactBody {
+  intent?: unknown;
   name?: unknown;
   email?: unknown;
   message?: unknown;
   website?: unknown;
   turnstileToken?: unknown;
+  elapsedMs?: unknown;
 }
 
+const INTENT_META: Record<ContactIntent, { label: string; prefix: string }> = {
+  hiring: { label: "合作/面试", prefix: "[合作/面试]" },
+  tech: { label: "技术交流", prefix: "[技术交流]" },
+  casual: { label: "随便聊聊", prefix: "[随便聊聊]" },
+};
+
 const MAX_BODY_BYTES = 16 * 1024;
+const IP_COOLDOWN_SECONDS = 60;
+const MIN_ELAPSED_MS = 2000;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeIntent(raw: unknown): ContactIntent {
+  if (raw === "hiring" || raw === "tech" || raw === "casual") {
+    return raw;
+  }
+  return "tech";
+}
 
 function escapeHtml(str: string): string {
   return str
@@ -132,6 +151,7 @@ export default {
       return jsonResponse({ error: "JSON 格式错误" }, 400, corsHeaders);
     }
 
+    const intent = normalizeIntent(body.intent);
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim() : "";
     const message = typeof body.message === "string" ? body.message.trim() : "";
@@ -142,15 +162,32 @@ export default {
       return jsonResponse({ ok: true }, 202, corsHeaders);
     }
 
-    if (!name || !email || !message) {
-      return jsonResponse({ error: "请完整填写称呼、邮箱和内容" }, 400, corsHeaders);
+    // 极速提交检测（可选字段）：< 2s 大概率为脚本直发，静默返回 202
+    if (
+      typeof body.elapsedMs === "number" &&
+      Number.isFinite(body.elapsedMs) &&
+      body.elapsedMs >= 0 &&
+      body.elapsedMs < MIN_ELAPSED_MS
+    ) {
+      return jsonResponse({ ok: true }, 202, corsHeaders);
     }
-    if (!EMAIL_PATTERN.test(email)) {
+
+    const emailRequired = intent !== "casual";
+    if (!name || !message || (emailRequired && !email)) {
+      return jsonResponse(
+        { error: emailRequired ? "请完整填写称呼、邮箱和内容" : "请完整填写称呼和内容" },
+        400,
+        corsHeaders
+      );
+    }
+    if (email && !EMAIL_PATTERN.test(email)) {
       return jsonResponse({ error: "邮箱格式不正确" }, 400, corsHeaders);
     }
     if (name.length > 60 || email.length > 120 || message.length > 1200) {
       return jsonResponse({ error: "输入内容超出长度限制" }, 400, corsHeaders);
     }
+
+    const clientIp = request.headers.get("CF-Connecting-IP")?.trim() || "";
 
     // Turnstile 人机验证：无 token 或核验失败直接拒绝
     const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
@@ -164,7 +201,7 @@ export default {
         body: JSON.stringify({
           secret: env.TURNSTILE_SECRET_KEY,
           response: turnstileToken,
-          remoteip: request.headers.get("CF-Connecting-IP") || undefined,
+          remoteip: clientIp || undefined,
         }),
       });
       const verifyData = (await verifyRes.json()) as { success?: boolean };
@@ -175,8 +212,30 @@ export default {
       return jsonResponse({ error: "人机验证服务暂不可用，请稍后重试" }, 502, corsHeaders);
     }
 
-    // 全局熔断：每小时最多 20 封、每天最多 50 封，超限静默丢弃
+    const ipKey = clientIp ? `ip:${clientIp}` : "";
+
+    // 限流与全局熔断（先检查单 IP 60s 冷却，再检查并累加小时/日全局配额）
     if (env.RATE_KV) {
+      if (ipKey) {
+        const cooldownRaw = await env.RATE_KV.get(ipKey);
+        if (cooldownRaw) {
+          const expiresAt = Number(cooldownRaw);
+          const nowMs = Date.now();
+          const retryAfter =
+            Number.isFinite(expiresAt) && expiresAt > nowMs
+              ? Math.max(1, Math.ceil((expiresAt - nowMs) / 1000))
+              : IP_COOLDOWN_SECONDS;
+          return jsonResponse(
+            {
+              error: `发送过于频繁，请 ${retryAfter} 秒后再试`,
+              retryAfter,
+            },
+            429,
+            corsHeaders
+          );
+        }
+      }
+
       const now = new Date();
       const hourKey = `h:${now.toISOString().slice(0, 13)}`;
       const dayKey = `d:${now.toISOString().slice(0, 10)}`;
@@ -199,32 +258,47 @@ export default {
       return jsonResponse({ error: "邮件服务尚未完成配置" }, 503, corsHeaders);
     }
 
-    const subject = `[AMianSleepy.me 留言] 来自 ${name}`;
+    const meta = INTENT_META[intent];
+    const displayEmail = email || "未填写（无需回复）";
+    const subject = `${meta.prefix} 来自 ${name}`;
     const textBody = [
+      `意向：${meta.label}`,
       `称呼：${name}`,
-      `邮箱：${email}`,
+      `邮箱：${displayEmail}`,
       `时间：${new Date().toISOString()}`,
       "",
       message,
     ].join("\n");
     const htmlBody = `
 <div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827">
-  <h2 style="margin:0 0 12px;font-size:18px">来自 AMianSleepy.me 的新留言</h2>
+  <h2 style="margin:0 0 12px;font-size:18px">${escapeHtml(meta.prefix)} 来自 AMianSleepy.me 的新留言</h2>
+  <p style="margin:4px 0"><strong>意向：</strong>${escapeHtml(meta.label)}</p>
   <p style="margin:4px 0"><strong>称呼：</strong>${escapeHtml(name)}</p>
-  <p style="margin:4px 0"><strong>邮箱：</strong>${escapeHtml(email)}</p>
+  <p style="margin:4px 0"><strong>邮箱：</strong>${escapeHtml(displayEmail)}</p>
   <hr style="border:0;border-top:1px solid #e5e7eb;margin:16px 0" />
   <div style="white-space:pre-wrap">${escapeHtml(message)}</div>
 </div>`.trim();
 
+    const mailPayload: Record<string, unknown> = {
+      from: env.FROM_EMAIL,
+      to: env.TARGET_EMAIL,
+      subject,
+      text: textBody,
+      html: htmlBody,
+    };
+    if (email) {
+      mailPayload.replyTo = email;
+    }
+
     try {
-      await env.EMAIL.send({
-        from: env.FROM_EMAIL,
-        to: env.TARGET_EMAIL,
-        replyTo: email,
-        subject,
-        text: textBody,
-        html: htmlBody,
-      });
+      await env.EMAIL.send(mailPayload);
+
+      // 仅在发信成功后写入单 IP 60s 冷却，避免发信故障误伤正常访客
+      if (env.RATE_KV && ipKey) {
+        await env.RATE_KV.put(ipKey, String(Date.now() + IP_COOLDOWN_SECONDS * 1000), {
+          expirationTtl: IP_COOLDOWN_SECONDS,
+        });
+      }
 
       return jsonResponse({ ok: true }, 202, corsHeaders);
     } catch (err) {
