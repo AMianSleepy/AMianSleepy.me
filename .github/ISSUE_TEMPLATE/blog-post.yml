@@ -1,0 +1,63 @@
+name: 发布博客
+description: 填写表单提交后自动生成 Markdown 并发布到 amiansleepy.me/blog/（仅仓库所有者生效）
+title: ""
+labels:
+  - blog-post
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 填写标题和正文后点 **Submit new issue**，GitHub Actions 会自动生成 `.md` 文件、部署网站并回复文章链接。
+        > **提示**：仅仓库所有者（`AMianSleepy`）提交的 Issue 会触发自动发布；正文支持直接拖入粘贴图片。
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 分类
+      options:
+        - 随笔
+        - 技术
+        - 实验
+        - 教程
+        - 其他
+      default: 0
+    validations:
+      required: true
+
+  - type: input
+    id: tags
+    attributes:
+      label: 标签（可选）
+      description: 多个标签用逗号隔开（中英文逗号都可以）
+      placeholder: 例如：AI, C#, 架构
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: options
+    attributes:
+      label: 发布选项（可选）
+      options:
+        - label: 展示在首页「文章」区（featured，最多 3 篇）
+        - label: 存为草稿（暂不发布，draft）
+        - label: 仅直链可访问（不进列表 / RSS / llms.txt，unlisted）
+        - label: "关闭底部评论区（comments: false）"
+
+  - type: input
+    id: excerpt
+    attributes:
+      label: 摘要（可选）
+      description: 不填会自动从正文提取
+      placeholder: 一句话概括这篇文章
+    validations:
+      required: false
+
+  - type: textarea
+    id: content
+    attributes:
+      label: 正文（Markdown）
+      description: 支持标准 Markdown、代码块、表格；图片直接拖进输入框粘贴即可自动托管
+      placeholder: 在这里开始写正文……
+      render: markdown
+    validations:
+      required: true

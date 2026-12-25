@@ -6,35 +6,65 @@
 
 ```text
 blog/
-├── posts/        # 源 Markdown 文章（上传 .md 到这里即可自动发布）
+├── posts/        # 源 Markdown 文章（含 _template.md 参考模板，构建自动忽略 _ 开头文件）
 ├── templates/    # 极简外观模板与零 CDN 样式（未来换皮只动这里）
-├── scripts/      # TypeScript 构建与预览脚本（Node 22 原生执行）
+├── scripts/      # TypeScript 构建、预览与 Issue 发布脚本（Node 22 原生执行）
 │   ├── types.ts
 │   ├── utils.ts
 │   ├── markdown.ts
 │   ├── render.ts
 │   ├── build.ts
-│   └── preview.ts
+│   ├── preview.ts
+│   └── issue-to-post.ts
 ├── tsconfig.json # 博客脚本严格类型检查配置（noEmit）
 └── README.md
 ```
 
-## 日常发布文章
+## 日常发布文章（3 种方式任选）
 
-把任意 `.md` 文件上传（或 `git push`）到 `blog/posts/` 即可自动发布：
+### 方式 1：GitHub Issue 填表发布（最省事，手机也能发）
 
-- **零门槛**：可不写 YAML frontmatter，也不要求 `YYYY-MM-DD-` 文件名前缀。
-  - 标题：`frontmatter.title` → 首个 `# H1` → 文件名（去日期前缀）。
-  - 日期：`frontmatter.date` → 文件名日期前缀 → Git 首次提交时间 → 文件修改时间。
-  - 更新时间：`frontmatter.updated` → Git 最近提交时间。
-  - URL：`/blog/<slug>/`（中文自动转拼音，`frontmatter.slug` 可覆盖；冲突自动加后缀并告警）。
-- **子目录自动分类**：`blog/posts/随笔/xxx.md` 自动归类为「随笔」，根目录归为「未分类」。
-- **草稿跳过**：`blog/posts/_drafts/`（任何 `_` 开头目录）或 `draft: true` 不会发布。
-- **本地图片与交互 Demo**：
-  - 共享图片可放 `blog/posts/images/`，用相对路径引用（如 `../images/a.png`）。
-  - 带交互 Demo 的文章可用文件夹包：`blog/posts/实验/某个主题/index.md` + `demo.html` + `app.js` + `cover.png`，构建时自动拷贝到 `/blog/assets/<slug>/`。
+1. 打开仓库 **Issues → New issue → 发布博客**；
+2. 填写标题、下拉选择分类、按需填写标签 / 摘要 / 勾选发布选项；
+3. 在正文中粘贴 Markdown（**图片直接拖进输入框粘贴即可自动托管**）；
+4. 点 **Submit new issue** → GitHub Actions 自动生成 `.md` 提交到 `blog/posts/`、触发网站部署、关闭 Issue 并回复文章直链。
 
-## 可选 Frontmatter 字段
+> 安全性：仅仓库所有者（`AMianSleepy`）提交的 Issue 会触发自动发布，他人提交不会写入仓库。
+
+### 方式 2：直接上传 / 推送 `.md`（零参数）
+
+把任意 `.md` 文件上传（或 `git push`）到 `blog/posts/` 即可自动发布，**可以完全不写任何头部参数**：
+
+- **标题**：`frontmatter.title` → 首个 `# H1` → 文件名（去日期前缀）。
+- **日期**：`frontmatter.date` → 文件名日期前缀 → Git 首次提交时间 → 文件修改时间。
+- **更新时间**：`frontmatter.updated` → Git 最近提交时间。
+- **分类**：放进子目录自动归类（如 `blog/posts/随笔/xxx.md` → `随笔`），根目录归为「未分类」。
+- **URL**：`/blog/<slug>/`（中文自动转拼音，`frontmatter.slug` 可覆盖；冲突自动加后缀并告警）。
+- **草稿跳过**：任何 `_` 或 `.` 开头的文件/目录（如 `_drafts/`、`_template.md`）或 `draft: true` 不会发布。
+
+### 方式 3：复制中文参考模板 `_template.md`
+
+想加标签、首页精选或关闭评论时，复制 [posts/_template.md](./posts/_template.md) 改名，照着中文注释取消对应行的 `#` 即可。
+
+### 本地图片与交互 Demo
+
+- 共享图片可放 `blog/posts/images/`，用相对路径引用（如 `../images/a.png`）。
+- 带交互 Demo 的文章可用文件夹包：`blog/posts/实验/某个主题/index.md` + `demo.html` + `app.js` + `cover.png`，构建时自动拷贝到 `/blog/assets/<slug>/`。
+
+## Frontmatter 参数速查（全部选填）
+
+**常用 4 个：**
+
+```yaml
+---
+category: 随笔      # 分类（不写则自动取子目录名）
+tags: [架构, AI]    # 标签
+featured: false     # true = 优先展示在首页 #blog 区域（最多 3 篇，不足用最新补齐）
+draft: false        # true = 草稿，暂不发布
+---
+```
+
+**进阶参数（按需使用）：**
 
 ```yaml
 ---
@@ -42,17 +72,13 @@ title: "文章标题"
 date: 2026-02-25 12:00:00 +0800
 updated: 2026-03-01
 slug: custom-slug
-category: 技术
-tags: [架构, AI]
 excerpt: "自定义摘要"
 cover: ./cover.png
-pinned: false
-featured: false   # true 时优先展示在首页 #blog 区域（最多 3 篇，不足用最新文章补齐）
-unlisted: false   # true 时不进入列表/JSON/llms.txt/RSS，但直链可访问
-comments: true    # false 时关闭该篇文章的 Giscus 评论区
-draft: false
-status: evergreen # 可选：evergreen / wip / note / archived
-series: 系列名     # 可选
+pinned: false       # true = 列表置顶
+unlisted: false     # true = 不进入列表/JSON/llms.txt/RSS，但直链可访问
+comments: true      # false = 关闭该篇文章的 Giscus 评论区
+status: evergreen   # 可选：evergreen / wip / note / archived
+series: 系列名       # 可选
 ---
 ```
 

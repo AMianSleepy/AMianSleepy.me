@@ -1,0 +1,84 @@
+name: Publish Blog From Issue
+
+on:
+  issues:
+    types:
+      - opened
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+jobs:
+  publish:
+    if: >-
+      github.event.issue.user.login == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, 'blog-post')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Convert Issue to Markdown post
+        id: convert
+        run: node blog/scripts/issue-to-post.ts
+
+      - name: Verify blog build
+        run: npm run blog:check && npm run blog:build
+
+      - name: Commit and push post
+        env:
+          FILE_PATH: ${{ steps.convert.outputs.file_path }}
+          POST_TITLE: ${{ steps.convert.outputs.title }}
+          IS_DRAFT: ${{ steps.convert.outputs.is_draft }}
+        run: |
+          git config user.name "AMian"
+          git config user.email "205742899+AMianSleepy@users.noreply.github.com"
+          git add -- "$FILE_PATH"
+          if [ "$IS_DRAFT" = "true" ]; then
+            git commit -m "chore(blog): save draft \"$POST_TITLE\""
+          else
+            git commit -m "feat(blog): publish \"$POST_TITLE\""
+          fi
+          git push origin main
+
+      - name: Trigger GitHub Pages deploy
+        if: steps.convert.outputs.is_draft != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-pages.yml --ref main
+
+      - name: Comment and close issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          FILE_PATH: ${{ steps.convert.outputs.file_path }}
+          POST_URL: ${{ steps.convert.outputs.post_url }}
+          IS_DRAFT: ${{ steps.convert.outputs.is_draft }}
+          IS_UNLISTED: ${{ steps.convert.outputs.is_unlisted }}
+          REPO: ${{ github.repository }}
+        run: |
+          ENCODED_PATH=$(node -e 'console.log(process.argv[1].split("/").map(encodeURIComponent).join("/"))' "$FILE_PATH")
+          EDIT_URL="https://github.com/${REPO}/edit/main/${ENCODED_PATH}"
+          if [ "$IS_DRAFT" = "true" ]; then
+            BODY="📝 已存为草稿（暂不会出现在线上）：\`${FILE_PATH}\`"$'\n\n'"需要发布时，点这里把 \`draft: true\` 删掉或改成 \`false\` 即可：${EDIT_URL}"
+          elif [ "$IS_UNLISTED" = "true" ]; then
+            BODY="🔒 已发布为隐藏文章（仅直链可访问，已触发 Pages 部署，约 1 分钟后生效）："$'\n\n'"- 直链：${POST_URL}"$'\n'"- 文件：\`${FILE_PATH}\`"$'\n'"- 编辑：${EDIT_URL}"
+          else
+            BODY="✅ 已发布（已触发 Pages 部署，约 1 分钟后上线）："$'\n\n'"- 链接：${POST_URL}"$'\n'"- 文件：\`${FILE_PATH}\`"$'\n'"- 编辑：${EDIT_URL}"
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body "$BODY"
+          gh issue close "$ISSUE_NUMBER" --reason completed
