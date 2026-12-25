@@ -418,7 +418,7 @@ export async function handlePostComment(
       await env.RATE_KV.put(
         `cmip:${clientIp}`,
         String(Date.now() + COMMENT_COOLDOWN_SECONDS * 1000),
-        { expirationTtl: COMMENT_COOLDOWN_SECONDS }
+        { expirationTtl: Math.max(60, COMMENT_COOLDOWN_SECONDS) } // KV 最小 TTL 为 60 秒
       );
     }
   } catch (err) {
