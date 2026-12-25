@@ -1239,10 +1239,495 @@ a:hover {
   border-top: 1px solid var(--border);
 }
 
+/* 表情点赞行 */
+.reactions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.reaction-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, color 0.2s, transform 0.14s;
+}
+
+.reaction-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.reaction-btn:active {
+  transform: scale(0.95);
+}
+
+.reaction-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--text);
+}
+
+.reaction-count {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--muted2);
+  margin-left: 2px;
+}
+
+.reaction-btn.is-active .reaction-count {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* 双 Tab 头部 */
+.comments-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+  margin-bottom: 20px;
+}
+
+.comments-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.comments-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.comments-tab:hover {
+  color: var(--text);
+}
+
+.comments-tab.is-active {
+  background: var(--bg-elev);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.tab-count {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tab-count[hidden] {
+  display: none;
+}
+
 .comments-ext-link {
   font-size: 0.8rem;
   font-family: var(--font-mono);
   color: var(--muted);
+}
+
+.comments-panel[hidden] {
+  display: none;
+}
+
+/* 访客评论表单 */
+.comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.reply-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.reply-banner[hidden] {
+  display: none;
+}
+
+.reply-cancel-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.reply-cancel-btn:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.comment-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.comment-field {
+  min-width: 0;
+}
+
+.comment-field label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.comment-field-note {
+  font-size: 0.76rem;
+  font-weight: 400;
+  color: var(--muted2);
+}
+
+.comment-field input,
+.comment-field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.comment-field input::placeholder,
+.comment-field textarea::placeholder {
+  color: var(--muted2);
+}
+
+.comment-field input:focus,
+.comment-field textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.comment-field.is-invalid input,
+.comment-field.is-invalid textarea {
+  border-color: #fb7185;
+  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.14);
+}
+
+.comment-field-error {
+  margin: 5px 0 0;
+  font-size: 0.78rem;
+  color: #fb7185;
+}
+
+[data-theme="light"] .comment-field-error {
+  color: #e11d48;
+}
+
+.comment-field-error[hidden] {
+  display: none;
+}
+
+.comment-turnstile {
+  min-height: 65px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.comment-turnstile[hidden] {
+  display: none;
+}
+
+.comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.comment-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 132px;
+  gap: 0;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.3s, opacity 0.2s, transform 0.16s, gap 0.22s;
+}
+
+.comment-submit-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.comment-submit-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.comment-submit-btn:disabled {
+  cursor: not-allowed;
+}
+
+.comment-submit-btn[data-state="cooldown"] {
+  opacity: 0.6;
+}
+
+.comment-submit-btn[data-state="sending"],
+.comment-submit-btn[data-state="success"] {
+  gap: 7px;
+}
+
+.comment-submit-btn[data-state="sending"] {
+  cursor: wait;
+}
+
+.comment-submit-btn[data-state="success"] {
+  background: #30d158;
+}
+
+[data-theme="light"] .comment-submit-btn[data-state="success"] {
+  background: #28cd41;
+}
+
+.comment-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  height: 16px;
+  opacity: 0;
+  overflow: hidden;
+  transform: scale(0.6);
+  transition: width 0.22s, opacity 0.2s, transform 0.22s;
+}
+
+.comment-btn-icon svg {
+  width: 16px;
+  height: 16px;
+  display: none;
+}
+
+.comment-submit-btn[data-state="sending"] .comment-btn-icon,
+.comment-submit-btn[data-state="success"] .comment-btn-icon {
+  width: 16px;
+  opacity: 1;
+  transform: scale(1);
+}
+
+.comment-submit-btn[data-state="sending"] .icon-spinner {
+  display: block;
+  animation: comment-spin 0.8s linear infinite;
+}
+
+.comment-submit-btn[data-state="success"] .icon-check {
+  display: block;
+}
+
+.comment-submit-btn[data-state="success"] .icon-check path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: comment-draw-check 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.comment-submit-btn.is-shaking {
+  animation: comment-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes comment-spin { to { transform: rotate(360deg); } }
+@keyframes comment-draw-check { to { stroke-dashoffset: 0; } }
+@keyframes comment-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+.comment-form-hint {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.comment-form-hint.is-error {
+  color: #fb7185;
+}
+
+[data-theme="light"] .comment-form-hint.is-error {
+  color: #e11d48;
+}
+
+.comment-form-hint[hidden] {
+  display: none;
+}
+
+/* 评论列表与楼层号 */
+.comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.comments-empty,
+.comments-notice {
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border);
+  background: var(--surface);
+  font-size: 0.88rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.comments-notice {
+  margin-top: 12px;
+  text-align: left;
+}
+
+.comments-notice[hidden] {
+  display: none;
+}
+
+.comment-thread {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.comment-author {
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.comment-floor {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted2);
+}
+
+.comment-reply-tag {
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
+.comment-time {
+  font-size: 0.78rem;
+  color: var(--muted2);
+}
+
+.comment-reply-btn {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: color 0.15s, background 0.15s;
+}
+
+.comment-reply-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.comment-body {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.65;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.comment-replies {
+  margin-top: 12px;
+  padding-left: 16px;
+  border-left: 2px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.comment-reply-item {
+  padding-top: 2px;
 }
 
 .giscus-mount {
@@ -1257,6 +1742,25 @@ a:hover {
   background: var(--surface);
   font-size: 0.88rem;
   color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .comment-form {
+    padding: 16px;
+  }
+
+  .comment-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .comment-thread {
+    padding: 14px;
+  }
+
+  .comment-replies {
+    padding-left: 12px;
+  }
 }
 
 /* ---------- 图片灯箱 ---------- */

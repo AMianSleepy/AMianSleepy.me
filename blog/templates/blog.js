@@ -430,70 +430,711 @@ function setupListFilters() {
   applyFilters();
 }
 
-function setupGiscusLazyLoad() {
-  const section = document.querySelector("[data-giscus-section]");
-  const mount = document.querySelector("[data-giscus-mount]");
-  const fallback = document.querySelector("[data-giscus-fallback]");
-  if (!(section instanceof HTMLElement) || !(mount instanceof HTMLElement)) return;
+const COMMENT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let blogTurnstilePromise = null;
 
-  let started = false;
-  let loaded = false;
+function loadBlogTurnstile() {
+  if (window.turnstile) return Promise.resolve();
+  if (blogTurnstilePromise) return blogTurnstilePromise;
+  blogTurnstilePromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.defer = true;
+    script.addEventListener("load", () => resolve());
+    script.addEventListener("error", () => {
+      blogTurnstilePromise = null;
+      reject(new Error("Turnstile load failed"));
+    });
+    document.head.appendChild(script);
+  });
+  return blogTurnstilePromise;
+}
 
-  const showFallback = () => {
-    if (!loaded && fallback instanceof HTMLElement) {
-      fallback.hidden = false;
+function formatCommentTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(d);
+  } catch {
+    return iso.slice(0, 16).replace("T", " ");
+  }
+}
+
+function readJsonStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore
+  }
+}
+
+function setupCommentsAndReactions() {
+  const root = document.querySelector("[data-comments-root]");
+  if (!(root instanceof HTMLElement)) return;
+
+  const endpoint = (root.dataset.commentsEndpoint || "").replace(/\/+$/, "");
+  const slug = root.dataset.postSlug || "";
+  const sitekey = (root.dataset.turnstileSitekey || "").trim();
+  if (!endpoint || !slug) return;
+
+  const tabButtons = Array.from(root.querySelectorAll("[data-comment-tab]"));
+  const panels = Array.from(root.querySelectorAll("[data-comment-panel]"));
+  const countBadge = root.querySelector("[data-comments-count]");
+  const listEl = root.querySelector("[data-comments-list]");
+  const noticeEl = root.querySelector("[data-comments-notice]");
+  const form = root.querySelector("[data-comment-form]");
+  const replyBanner = root.querySelector("[data-reply-banner]");
+  const replyTargetEl = root.querySelector("[data-reply-target]");
+  const replyCancelBtn = root.querySelector("[data-reply-cancel]");
+  const submitBtn = root.querySelector("[data-comment-submit]");
+  const submitLabel = root.querySelector("[data-comment-submit-label]");
+  const hintEl = root.querySelector("[data-comment-hint]");
+  const turnstileSlot = root.querySelector("[data-comment-turnstile]");
+  const nameInput = root.querySelector("#comment-name");
+  const emailInput = root.querySelector("#comment-email");
+  const contentInput = root.querySelector("#comment-content");
+  const websiteInput = root.querySelector("#comment-website");
+  const giscusMount = root.querySelector("[data-giscus-mount]");
+  const giscusFallback = root.querySelector("[data-giscus-fallback]");
+  const reactionButtons = Array.from(root.querySelectorAll("[data-reaction]"));
+
+  const localCommentsKey = `blog_local_comments_${slug}`;
+  const localReactionsKey = `blog_reactions_${slug}`;
+  const localCooldownKey = "blog_comment_cooldown_until";
+  const formLoadedAt = Date.now();
+
+  let serverComments = [];
+  let localComments = Array.isArray(readJsonStorage(localCommentsKey, []))
+    ? readJsonStorage(localCommentsKey, [])
+    : [];
+  let reactionCounts = { useful: 0, hype: 0, question: 0 };
+  let activeReactions = readJsonStorage(localReactionsKey, {});
+  if (!activeReactions || typeof activeReactions !== "object") activeReactions = {};
+
+  let replyParentId = null;
+  let replyToName = null;
+  let btnState = "idle";
+  let cooldownTimer = null;
+  let successTimer = null;
+  let turnstileStarted = false;
+  let turnstileToken = "";
+  let turnstileWidgetId = null;
+  let giscusStarted = false;
+  let giscusLoaded = false;
+
+  const setNotice = (text) => {
+    if (!(noticeEl instanceof HTMLElement)) return;
+    noticeEl.textContent = text;
+    noticeEl.hidden = !text;
+  };
+
+  const setHint = (text, isError = false) => {
+    if (!(hintEl instanceof HTMLElement)) return;
+    hintEl.textContent = text;
+    hintEl.hidden = !text;
+    hintEl.classList.toggle("is-error", isError);
+  };
+
+  const setFieldError = (field, message) => {
+    const wrapper = root.querySelector(`[data-comment-field="${field}"]`);
+    const errEl = root.querySelector(`[data-comment-error="${field}"]`);
+    const input = field === "name" ? nameInput : field === "email" ? emailInput : contentInput;
+    wrapper?.classList.toggle("is-invalid", Boolean(message));
+    if (input instanceof HTMLElement) {
+      if (message) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    }
+    if (errEl instanceof HTMLElement) {
+      errEl.textContent = message;
+      errEl.hidden = !message;
+    }
+  };
+
+  const validateField = (field) => {
+    const el = field === "name" ? nameInput : field === "email" ? emailInput : contentInput;
+    const val = el && "value" in el ? String(el.value).trim() : "";
+    if (field === "name") {
+      if (!val) return "请填写称呼";
+      if (val.length > 40) return "称呼最多 40 个字符";
+      return "";
+    }
+    if (field === "email") {
+      if (!val) return "";
+      if (!COMMENT_EMAIL_PATTERN.test(val) || val.length > 120) return "请输入有效的邮箱地址";
+      return "";
+    }
+    if (!val) return "请填写评论内容";
+    if (val.length > 1000) return "评论最多 1000 个字符";
+    return "";
+  };
+
+  const setButtonState = (state, text) => {
+    btnState = state;
+    if (!(submitBtn instanceof HTMLButtonElement)) return;
+    submitBtn.dataset.state = state;
+    submitBtn.disabled = state !== "idle";
+    if (submitLabel) submitLabel.textContent = text;
+    else submitBtn.textContent = text;
+  };
+
+  const triggerShake = () => {
+    if (!(submitBtn instanceof HTMLButtonElement)) return;
+    submitBtn.classList.remove("is-shaking");
+    void submitBtn.offsetWidth;
+    submitBtn.classList.add("is-shaking");
+  };
+
+  const startCooldown = (untilMs) => {
+    if (cooldownTimer !== null) window.clearInterval(cooldownTimer);
+    const tick = () => {
+      const remaining = Math.ceil((untilMs - Date.now()) / 1000);
+      if (remaining <= 0) {
+        if (cooldownTimer !== null) {
+          window.clearInterval(cooldownTimer);
+          cooldownTimer = null;
+        }
+        try { localStorage.removeItem(localCooldownKey); } catch { /* ignore */ }
+        setButtonState("idle", "发送评论");
+        return false;
+      }
+      setButtonState("cooldown", `${remaining}s 后可再发`);
+      return true;
+    };
+    if (tick()) {
+      cooldownTimer = window.setInterval(tick, 500);
+    }
+  };
+
+  const savedCooldown = Number(readJsonStorage(localCooldownKey, 0));
+  if (Number.isFinite(savedCooldown) && savedCooldown > Date.now()) {
+    startCooldown(savedCooldown);
+  }
+
+  const updateReactionsUI = () => {
+    reactionButtons.forEach((btn) => {
+      const key = btn.getAttribute("data-reaction") || "";
+      const active = Boolean(activeReactions[key]);
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      const countEl = btn.querySelector(`[data-reaction-count="${key}"]`);
+      if (countEl) countEl.textContent = String(Math.max(0, Number(reactionCounts[key] || 0)));
+    });
+  };
+
+  reactionButtons.forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const key = btn.getAttribute("data-reaction") || "";
+      if (!key) return;
+      const wasActive = Boolean(activeReactions[key]);
+      const delta = wasActive ? -1 : 1;
+
+      // 乐观更新
+      activeReactions[key] = !wasActive;
+      reactionCounts[key] = Math.max(0, Number(reactionCounts[key] || 0) + delta);
+      writeJsonStorage(localReactionsKey, activeReactions);
+      updateReactionsUI();
+
+      try {
+        const res = await fetch(`${endpoint}/api/reactions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ slug, emoji: key, delta }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data && data.reactions) {
+          reactionCounts = {
+            useful: Number(data.reactions.useful || 0),
+            hype: Number(data.reactions.hype || 0),
+            question: Number(data.reactions.question || 0),
+          };
+          updateReactionsUI();
+        }
+      } catch {
+        // 回滚
+        activeReactions[key] = wasActive;
+        reactionCounts[key] = Math.max(0, Number(reactionCounts[key] || 0) - delta);
+        writeJsonStorage(localReactionsKey, activeReactions);
+        updateReactionsUI();
+      }
+    });
+  });
+
+  const setReplyTarget = (parentId, targetName) => {
+    replyParentId = parentId;
+    replyToName = targetName;
+    if (replyBanner instanceof HTMLElement && replyTargetEl) {
+      if (parentId && targetName) {
+        replyTargetEl.textContent = `@${targetName}`;
+        replyBanner.hidden = false;
+        if (contentInput instanceof HTMLTextAreaElement) {
+          contentInput.placeholder = `回复 @${targetName}…`;
+          contentInput.focus();
+          contentInput.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      } else {
+        replyBanner.hidden = true;
+        replyTargetEl.textContent = "";
+        if (contentInput instanceof HTMLTextAreaElement) {
+          contentInput.placeholder = "写下想法、问题或建议…";
+        }
+      }
+    }
+  };
+
+  replyCancelBtn?.addEventListener("click", () => setReplyTarget(null, null));
+
+  const mergeComments = () => {
+    // 若服务端已返回（通过审核），自动移除本地副本防重复
+    const serverIds = new Set();
+    const threads = serverComments.map((rootItem) => {
+      serverIds.add(rootItem.id);
+      const replies = Array.isArray(rootItem.replies)
+        ? rootItem.replies.map((r) => {
+            serverIds.add(r.id);
+            return { ...r };
+          })
+        : [];
+      return {
+        id: rootItem.id,
+        floor: rootItem.floor,
+        name: rootItem.name,
+        content: rootItem.content,
+        createdAt: rootItem.createdAt,
+        replies,
+      };
+    });
+
+    const filteredLocal = localComments.filter((item) => item && item.id && !serverIds.has(item.id));
+    if (filteredLocal.length !== localComments.length) {
+      localComments = filteredLocal;
+      writeJsonStorage(localCommentsKey, localComments);
+    }
+
+    const threadMap = new Map(threads.map((t) => [t.id, t]));
+    let totalCount = threads.reduce((sum, t) => sum + 1 + t.replies.length, 0);
+
+    // 先挂主楼（续算楼层号），再挂回复
+    for (const item of filteredLocal) {
+      if (item.parentId) continue;
+      const node = {
+        id: item.id,
+        floor: threads.length + 1,
+        name: item.name,
+        content: item.content,
+        createdAt: item.createdAt,
+        replies: [],
+      };
+      threads.push(node);
+      threadMap.set(node.id, node);
+      totalCount += 1;
+    }
+
+    for (const item of filteredLocal) {
+      if (!item.parentId) continue;
+      const parent = threadMap.get(item.parentId);
+      if (parent) {
+        parent.replies.push({
+          id: item.id,
+          parentId: item.parentId,
+          replyToName: item.replyToName || parent.name,
+          name: item.name,
+          content: item.content,
+          createdAt: item.createdAt,
+        });
+        totalCount += 1;
+      } else {
+        // 兜底：若父评论已被删，仍保留为本人可见的独立楼层
+        threads.push({
+          id: item.id,
+          floor: threads.length + 1,
+          name: item.name,
+          content: item.content,
+          createdAt: item.createdAt,
+          replies: [],
+        });
+        totalCount += 1;
+      }
+    }
+
+    return { threads, totalCount };
+  };
+
+  const buildCommentHeader = (opts) => {
+    const head = document.createElement("div");
+    head.className = "comment-head";
+
+    const author = document.createElement("span");
+    author.className = "comment-author";
+    author.textContent = opts.name;
+    head.appendChild(author);
+
+    if (typeof opts.floor === "number") {
+      const floor = document.createElement("span");
+      floor.className = "comment-floor";
+      floor.textContent = `#${opts.floor}楼`;
+      head.appendChild(floor);
+    }
+
+    if (opts.replyToName) {
+      const tag = document.createElement("span");
+      tag.className = "comment-reply-tag";
+      tag.textContent = `回复 @${opts.replyToName}`;
+      head.appendChild(tag);
+    }
+
+    const time = document.createElement("time");
+    time.className = "comment-time";
+    time.dateTime = opts.createdAt;
+    time.textContent = formatCommentTime(opts.createdAt);
+    head.appendChild(time);
+
+    const replyBtn = document.createElement("button");
+    replyBtn.type = "button";
+    replyBtn.className = "comment-reply-btn";
+    replyBtn.textContent = "回复";
+    replyBtn.addEventListener("click", () => setReplyTarget(opts.rootId, opts.name));
+    head.appendChild(replyBtn);
+
+    return head;
+  };
+
+  const renderComments = () => {
+    if (!(listEl instanceof HTMLElement)) return;
+    const { threads, totalCount } = mergeComments();
+
+    if (countBadge instanceof HTMLElement) {
+      countBadge.textContent = String(totalCount);
+      countBadge.hidden = totalCount === 0;
+    }
+
+    listEl.textContent = "";
+    if (threads.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "comments-empty";
+      empty.textContent = "还没有评论，来坐 1 楼吧。";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const thread of threads) {
+      const card = document.createElement("article");
+      card.className = "comment-thread";
+      card.id = `comment-${thread.id}`;
+
+      card.appendChild(buildCommentHeader({
+        name: thread.name,
+        floor: thread.floor,
+        createdAt: thread.createdAt,
+        rootId: thread.id,
+      }));
+
+      const body = document.createElement("p");
+      body.className = "comment-body";
+      body.textContent = thread.content;
+      card.appendChild(body);
+
+      if (thread.replies.length > 0) {
+        const repliesWrap = document.createElement("div");
+        repliesWrap.className = "comment-replies";
+        for (const reply of thread.replies) {
+          const item = document.createElement("div");
+          item.className = "comment-reply-item";
+          item.id = `comment-${reply.id}`;
+          item.appendChild(buildCommentHeader({
+            name: reply.name,
+            replyToName: reply.replyToName,
+            createdAt: reply.createdAt,
+            rootId: thread.id,
+          }));
+          const rBody = document.createElement("p");
+          rBody.className = "comment-body";
+          rBody.textContent = reply.content;
+          item.appendChild(rBody);
+          repliesWrap.appendChild(item);
+        }
+        card.appendChild(repliesWrap);
+      }
+
+      frag.appendChild(card);
+    }
+    listEl.appendChild(frag);
+  };
+
+  // Giscus：仅在切换到「GitHub 讨论」Tab 时懒加载
+  const showGiscusFallback = () => {
+    if (!giscusLoaded && giscusFallback instanceof HTMLElement) {
+      giscusFallback.hidden = false;
     }
   };
 
   window.addEventListener("message", (event) => {
     if (event.origin === "https://giscus.app" && event.data && typeof event.data === "object" && "giscus" in event.data) {
-      loaded = true;
-      if (fallback instanceof HTMLElement) fallback.hidden = true;
+      giscusLoaded = true;
+      if (giscusFallback instanceof HTMLElement) giscusFallback.hidden = true;
     }
   });
 
-  const loadScript = () => {
-    if (started) return;
-    started = true;
+  const loadGiscus = () => {
+    if (giscusStarted || !(giscusMount instanceof HTMLElement)) return;
+    giscusStarted = true;
 
     const script = document.createElement("script");
     script.src = "https://giscus.app/client.js";
     script.async = true;
     script.crossOrigin = "anonymous";
-    script.setAttribute("data-repo", section.dataset.repo || "");
-    script.setAttribute("data-repo-id", section.dataset.repoId || "");
-    script.setAttribute("data-category", section.dataset.category || "");
-    script.setAttribute("data-category-id", section.dataset.categoryId || "");
-    script.setAttribute("data-mapping", section.dataset.mapping || "pathname");
+    script.setAttribute("data-repo", root.dataset.giscusRepo || "");
+    script.setAttribute("data-repo-id", root.dataset.giscusRepoId || "");
+    script.setAttribute("data-category", root.dataset.giscusCategory || "");
+    script.setAttribute("data-category-id", root.dataset.giscusCategoryId || "");
+    script.setAttribute("data-mapping", root.dataset.giscusMapping || "pathname");
     script.setAttribute("data-strict", "0");
-    script.setAttribute("data-reactions-enabled", section.dataset.reactionsEnabled || "1");
+    script.setAttribute("data-reactions-enabled", root.dataset.giscusReactionsEnabled || "1");
     script.setAttribute("data-emit-metadata", "0");
     script.setAttribute("data-input-position", "top");
     script.setAttribute("data-theme", getCurrentTheme() === "light" ? "light" : "dark_dimmed");
-    script.setAttribute("data-lang", section.dataset.lang || "zh-CN");
+    script.setAttribute("data-lang", root.dataset.giscusLang || "zh-CN");
     script.setAttribute("data-loading", "lazy");
 
-    script.addEventListener("error", showFallback);
-    mount.appendChild(script);
-
-    // 若国内网络阻断或超时未挂载，则展示 GitHub Discussions 直链降级提示
-    window.setTimeout(showFallback, 8000);
+    script.addEventListener("error", showGiscusFallback);
+    giscusMount.appendChild(script);
+    window.setTimeout(showGiscusFallback, 8000);
   };
+
+  const activateTab = (tabName) => {
+    tabButtons.forEach((btn) => {
+      const active = btn.getAttribute("data-comment-tab") === tabName;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    panels.forEach((panel) => {
+      const active = panel.getAttribute("data-comment-panel") === tabName;
+      panel.hidden = !active;
+    });
+    if (tabName === "github") loadGiscus();
+  };
+
+  tabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-comment-tab");
+      if (target === "guest" || target === "github") activateTab(target);
+    });
+  });
+
+  // 懒加载 Turnstile 与服务端评论
+  const loadTurnstileIfNeeded = () => {
+    if (turnstileStarted || !sitekey || !(turnstileSlot instanceof HTMLElement)) return;
+    turnstileStarted = true;
+    turnstileSlot.hidden = false;
+    loadBlogTurnstile()
+      .then(() => {
+        if (!window.turnstile) return;
+        turnstileWidgetId = window.turnstile.render(turnstileSlot, {
+          sitekey,
+          theme: getCurrentTheme() === "light" ? "light" : "dark",
+          callback: (token) => {
+            turnstileToken = token;
+            if (hintEl && hintEl.textContent && hintEl.textContent.includes("人机验证")) {
+              setHint("", false);
+            }
+          },
+          "expired-callback": () => { turnstileToken = ""; },
+          "error-callback": () => { turnstileToken = ""; },
+        });
+      })
+      .catch(() => {
+        setHint("人机验证组件加载失败，可稍后刷新或切换至「GitHub 讨论」。", true);
+      });
+  };
+
+  const fetchComments = async () => {
+    try {
+      const res = await fetch(`${endpoint}/api/comments?slug=${encodeURIComponent(slug)}`, {
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (Array.isArray(data.comments)) {
+        serverComments = data.comments;
+      }
+      if (data.reactions) {
+        reactionCounts = {
+          useful: Number(data.reactions.useful || 0),
+          hype: Number(data.reactions.hype || 0),
+          question: Number(data.reactions.question || 0),
+        };
+      }
+      setNotice("");
+      updateReactionsUI();
+      renderComments();
+    } catch {
+      updateReactionsUI();
+      renderComments();
+      setNotice("评论服务暂未连接，也可切换至「GitHub 讨论」参与。");
+    }
+  };
+
+  // 先渲染本地已存评论，滚近评论区后再拉取后端与 Turnstile
+  updateReactionsUI();
+  renderComments();
 
   if ("IntersectionObserver" in window) {
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           observer.disconnect();
-          loadScript();
+          fetchComments();
+          loadTurnstileIfNeeded();
         }
       },
-      { rootMargin: "320px 0px" }
+      { rootMargin: "360px 0px" }
     );
-    observer.observe(section);
+    observer.observe(root);
   } else {
-    loadScript();
+    fetchComments();
+    loadTurnstileIfNeeded();
   }
+
+  // 提交报错后重新输入修正即时清除红框（仅在点击发送时校验）
+  ["name", "email", "content"].forEach((field) => {
+    const input = field === "name" ? nameInput : field === "email" ? emailInput : contentInput;
+    if (!(input instanceof HTMLElement)) return;
+    input.addEventListener("input", () => {
+      const wrapper = root.querySelector(`[data-comment-field="${field}"]`);
+      if (wrapper?.classList.contains("is-invalid") && !validateField(field)) {
+        setFieldError(field, "");
+      }
+    });
+  });
+
+  submitBtn?.addEventListener("animationend", (ev) => {
+    if (ev.animationName === "comment-shake") {
+      submitBtn.classList.remove("is-shaking");
+    }
+  });
+
+  form?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (btnState !== "idle") return;
+
+    const nameErr = validateField("name");
+    const emailErr = validateField("email");
+    const contentErr = validateField("content");
+    setFieldError("name", nameErr);
+    setFieldError("email", emailErr);
+    setFieldError("content", contentErr);
+
+    const firstInvalid = nameErr ? nameInput : emailErr ? emailInput : contentErr ? contentInput : null;
+    if (firstInvalid) {
+      setHint("请检查标注的输入项后再发送。", true);
+      triggerShake();
+      firstInvalid.focus();
+      return;
+    }
+
+    if (sitekey && !turnstileToken) {
+      loadTurnstileIfNeeded();
+      setHint("请先完成人机验证后再发送。", true);
+      triggerShake();
+      return;
+    }
+
+    const payload = {
+      slug,
+      name: nameInput && "value" in nameInput ? String(nameInput.value).trim() : "",
+      email: emailInput && "value" in emailInput ? String(emailInput.value).trim() : "",
+      content: contentInput && "value" in contentInput ? String(contentInput.value).trim() : "",
+      website: websiteInput && "value" in websiteInput ? String(websiteInput.value).trim() : "",
+      elapsedMs: Date.now() - formLoadedAt,
+      ...(replyParentId ? { parentId: replyParentId, replyToName } : {}),
+      ...(sitekey ? { turnstileToken } : {}),
+    };
+
+    setHint("", false);
+    setButtonState("sending", "发送中");
+    let transitionedToCooldown = false;
+
+    try {
+      const res = await fetch(`${endpoint}/api/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 429) {
+          const seconds = Math.min(Math.max(Number(data.retryAfter || 30), 1), 3600);
+          const untilMs = Date.now() + seconds * 1000;
+          writeJsonStorage(localCooldownKey, untilMs);
+          setHint(data.error || `发送过于频繁，请 ${seconds} 秒后再试。`, true);
+          triggerShake();
+          startCooldown(untilMs);
+          transitionedToCooldown = true;
+          return;
+        }
+        throw new Error(typeof data.error === "string" ? data.error : `HTTP ${res.status}`);
+      }
+
+      if (data && data.comment && data.comment.id) {
+        localComments.push(data.comment);
+        writeJsonStorage(localCommentsKey, localComments);
+        renderComments();
+      }
+
+      // 保留称呼与邮箱便于下次留言，仅清空正文与回复目标
+      if (contentInput && "value" in contentInput) contentInput.value = "";
+      setReplyTarget(null, null);
+      setFieldError("name", "");
+      setFieldError("email", "");
+      setFieldError("content", "");
+
+      const untilMs = Date.now() + 30 * 1000;
+      writeJsonStorage(localCooldownKey, untilMs);
+      if (successTimer !== null) window.clearTimeout(successTimer);
+      setButtonState("success", "已发送");
+      setHint("", false);
+      transitionedToCooldown = true;
+      successTimer = window.setTimeout(() => {
+        successTimer = null;
+        startCooldown(untilMs);
+      }, 2000);
+    } catch (err) {
+      const msg = err instanceof Error && err.message && !err.message.startsWith("HTTP ")
+        ? `发送失败（${err.message}），内容已保留。`
+        : "发送失败，内容已保留，请稍后重试。";
+      setHint(msg, true);
+      triggerShake();
+    } finally {
+      if (sitekey && turnstileWidgetId !== null && window.turnstile) {
+        turnstileToken = "";
+        window.turnstile.reset(turnstileWidgetId);
+      }
+      if (!transitionedToCooldown) {
+        setButtonState("idle", "发送评论");
+      }
+    }
+  });
 }
 
 setupThemeToggle();
@@ -503,4 +1144,4 @@ setupTocScrollSpy();
 setupLightbox();
 setupDemoFullscreen();
 setupListFilters();
-setupGiscusLazyLoad();
+setupCommentsAndReactions();

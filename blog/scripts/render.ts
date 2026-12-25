@@ -447,30 +447,154 @@ export function buildPostHtml(
       : "";
 
   const discussionUrl = "https://github.com/AMianSleepy/AMianSleepy.me/discussions/categories/announcements";
+  const commentsEndpoint = "https://contact.amiansleepy.me";
+  const turnstileSitekey = "0x4AAAAAAG-StkONGzpnudb1";
   const commentsHtml = post.comments
     ? `<section
   class="comments-section"
-  aria-label="评论讨论"
-  data-giscus-section
-  data-repo="AMianSleepy/AMianSleepy.me"
-  data-repo-id="R_kgDOQ6E79g"
-  data-category="Announcements"
-  data-category-id="DIC_kwDOQ6E79s4C2L3u"
-  data-mapping="pathname"
-  data-reactions-enabled="1"
-  data-lang="zh-CN"
+  id="comments"
+  aria-label="评论与互动"
+  data-comments-root
+  data-comments-endpoint="${escapeAttr(commentsEndpoint)}"
+  data-turnstile-sitekey="${escapeAttr(turnstileSitekey)}"
+  data-post-slug="${escapeAttr(post.slug)}"
+  data-giscus-repo="AMianSleepy/AMianSleepy.me"
+  data-giscus-repo-id="R_kgDOQ6E79g"
+  data-giscus-category="Announcements"
+  data-giscus-category-id="DIC_kwDOQ6E79s4C2L3u"
+  data-giscus-mapping="pathname"
+  data-giscus-reactions-enabled="1"
+  data-giscus-lang="zh-CN"
   data-fallback-url="${escapeAttr(discussionUrl)}"
 >
-  <div class="section-bar">
-    <h2 class="section-label">评论与讨论</h2>
-    <a class="comments-ext-link" href="${escapeAttr(discussionUrl)}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
+  <div class="reactions-bar" role="group" aria-label="文章表情表态" data-reactions-bar>
+    <button class="reaction-btn" type="button" data-reaction="useful" aria-pressed="false">
+      <span aria-hidden="true">👍</span>
+      <span>有用</span>
+      <span class="reaction-count" data-reaction-count="useful">0</span>
+    </button>
+    <button class="reaction-btn" type="button" data-reaction="hype" aria-pressed="false">
+      <span aria-hidden="true">🔥</span>
+      <span>催更</span>
+      <span class="reaction-count" data-reaction-count="hype">0</span>
+    </button>
+    <button class="reaction-btn" type="button" data-reaction="question" aria-pressed="false">
+      <span aria-hidden="true">🤔</span>
+      <span>疑问</span>
+      <span class="reaction-count" data-reaction-count="question">0</span>
+    </button>
   </div>
-  <div class="giscus-mount" data-giscus-mount></div>
-  <p class="comments-fallback" data-giscus-fallback hidden>
-    评论组件加载较慢或当前网络无法连接 giscus.app，欢迎直接前往
-    <a href="${escapeAttr(discussionUrl)}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
-    参与讨论。
-  </p>
+
+  <div class="comments-header">
+    <div class="comments-tabs" role="tablist" aria-label="评论方式">
+      <button
+        class="comments-tab is-active"
+        id="tab-guest-comments"
+        type="button"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panel-guest-comments"
+        data-comment-tab="guest"
+      >
+        <span>访客评论</span>
+        <span class="tab-count" data-comments-count hidden>0</span>
+      </button>
+      <button
+        class="comments-tab"
+        id="tab-github-comments"
+        type="button"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-github-comments"
+        data-comment-tab="github"
+      >
+        <span>GitHub 讨论</span>
+      </button>
+    </div>
+    <a class="comments-ext-link" href="${escapeAttr(discussionUrl)}" target="_blank" rel="noopener noreferrer">Discussions ↗</a>
+  </div>
+
+  <div
+    class="comments-panel"
+    id="panel-guest-comments"
+    role="tabpanel"
+    aria-labelledby="tab-guest-comments"
+    data-comment-panel="guest"
+  >
+    <form class="comment-form" data-comment-form novalidate>
+      <div class="reply-banner" data-reply-banner hidden>
+        <span>正在回复 <strong data-reply-target></strong></span>
+        <button class="reply-cancel-btn" type="button" data-reply-cancel>取消</button>
+      </div>
+
+      <div class="comment-form-grid">
+        <div class="comment-field" data-comment-field="name">
+          <label for="comment-name">称呼</label>
+          <input id="comment-name" name="name" maxlength="40" autocomplete="name" placeholder="怎么称呼您" required />
+          <p class="comment-field-error" data-comment-error="name" hidden></p>
+        </div>
+        <div class="comment-field" data-comment-field="email">
+          <label for="comment-email">
+            <span>邮箱</span>
+            <span class="comment-field-note">选填，不公开</span>
+          </label>
+          <input id="comment-email" name="email" type="email" maxlength="120" autocomplete="email" placeholder="如需回复可留下邮箱" />
+          <p class="comment-field-error" data-comment-error="email" hidden></p>
+        </div>
+      </div>
+
+      <div class="comment-field" data-comment-field="content">
+        <label for="comment-content">评论内容</label>
+        <textarea id="comment-content" name="content" rows="3" maxlength="1000" placeholder="写下想法、问题或建议…" required></textarea>
+        <p class="comment-field-error" data-comment-error="content" hidden></p>
+      </div>
+
+      <div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none">
+        <label for="comment-website">网站</label>
+        <input id="comment-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <div class="comment-turnstile" data-comment-turnstile hidden></div>
+
+      <div class="comment-actions">
+        <button class="comment-submit-btn" type="submit" data-comment-submit data-state="idle">
+          <span class="comment-btn-icon" aria-hidden="true">
+            <svg class="icon-spinner" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.5" stroke-opacity="0.25" />
+              <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+            </svg>
+            <svg class="icon-check" viewBox="0 0 24 24" fill="none">
+              <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span data-comment-submit-label>发送评论</span>
+        </button>
+        <p class="comment-form-hint" data-comment-hint aria-live="polite" hidden></p>
+      </div>
+    </form>
+
+    <div class="comments-list" data-comments-list>
+      <p class="comments-empty" data-comments-empty>还没有评论，来坐 1 楼吧。</p>
+    </div>
+    <p class="comments-notice" data-comments-notice hidden></p>
+  </div>
+
+  <div
+    class="comments-panel"
+    id="panel-github-comments"
+    role="tabpanel"
+    aria-labelledby="tab-github-comments"
+    data-comment-panel="github"
+    hidden
+  >
+    <div class="giscus-mount" data-giscus-mount></div>
+    <p class="comments-fallback" data-giscus-fallback hidden>
+      评论组件加载较慢或当前网络无法连接 giscus.app，欢迎直接前往
+      <a href="${escapeAttr(discussionUrl)}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
+      参与讨论。
+    </p>
+  </div>
+
   <noscript>
     <p class="comments-fallback">
       启用 JavaScript 后可在此直接评论，或前往

@@ -1,3 +1,11 @@
+import {
+  type D1Database,
+  handleGetComments,
+  handleModerateComment,
+  handlePostComment,
+  handlePostReaction,
+} from "./comments.ts";
+
 export interface Env {
   /** Cloudflare Email Sending 绑定（send_email），发往已验证目的地免费 */
   EMAIL: { send: (msg: Record<string, unknown>) => Promise<{ messageId: string }> };
@@ -5,6 +13,10 @@ export interface Env {
   TURNSTILE_SECRET_KEY: string;
   /** 全局熔断计数 KV */
   RATE_KV: { get: (k: string) => Promise<string | null>; put: (k: string, v: string, o?: { expirationTtl: number }) => Promise<void> };
+  /** 博客评论与表情点赞 D1 数据库绑定 */
+  COMMENTS_DB?: D1Database;
+  /** 用于签发邮件一键审核链接的随机密钥（仅存 Worker Secrets） */
+  ADMIN_SIGNING_SECRET?: string;
   /** 实际接收留言的私人邮箱（须为 Cloudflare 已验证目的地地址） */
   TARGET_EMAIL: string;
   /** 发件地址，域名须已 Onboard Email Sending，例如 noreply@amiansleepy.me */
@@ -111,6 +123,30 @@ export default {
 
     if (url.pathname === "/health" && request.method === "GET") {
       return jsonResponse({ status: "ok" }, 200, corsHeaders);
+    }
+
+    if (url.pathname === "/api/comments") {
+      if (request.method === "GET") {
+        return handleGetComments(url, env, corsHeaders);
+      }
+      if (request.method === "POST") {
+        return handlePostComment(request, url, env, corsHeaders, isOriginAllowed(request, env));
+      }
+      return jsonResponse({ error: "Method Not Allowed" }, 405, corsHeaders);
+    }
+
+    if (url.pathname === "/api/comments/moderate") {
+      if (request.method === "GET") {
+        return handleModerateComment(url, env);
+      }
+      return jsonResponse({ error: "Method Not Allowed" }, 405, corsHeaders);
+    }
+
+    if (url.pathname === "/api/reactions") {
+      if (request.method === "POST") {
+        return handlePostReaction(request, env, corsHeaders, isOriginAllowed(request, env));
+      }
+      return jsonResponse({ error: "Method Not Allowed" }, 405, corsHeaders);
     }
 
     if (url.pathname !== "/api/contact") {

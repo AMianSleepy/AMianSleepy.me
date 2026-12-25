@@ -15,7 +15,14 @@ ALLOWED_ORIGIN = "https://amiansleepy.me"
 # pattern = "contact.amiansleepy.me"
 # custom_domain = true
 
+# 博客评论与表情点赞 D1 数据库绑定（创建 D1 后取消注释并填入 database_id）：
+# [[d1_databases]]
+# binding = "COMMENTS_DB"
+# database_name = "amiansleepy-comments"
+# database_id = "<你的 D1 database_id>"
+
 # 以下敏感/可随时切换的配置绝不要写在这里，请在 Cloudflare 后台 Secrets / Variables 中设置：
 # - TARGET_EMAIL          （需先在 Email Routing -> Destination Addresses 中验证）
 # - FROM_EMAIL            （例如：noreply@amiansleepy.me，所属域名需在 Email Sending 中完成接入）
 # - TURNSTILE_SECRET_KEY  （可选：开启 Turnstile 防轰炸时填入，与前端 data-turnstile-sitekey 配对）
+# - ADMIN_SIGNING_SECRET  （随机长字符串，用于签发博客评论一键审批邮件链接）
