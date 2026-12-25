@@ -1,6 +1,5 @@
 name: 发布博客
 description: 填写表单提交后自动生成 Markdown 并发布到 amiansleepy.me/blog/（仅仓库所有者生效）
-title: ""
 labels:
   - blog-post
 body:
