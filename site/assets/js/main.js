@@ -88,13 +88,6 @@ const CONTACT_COOLDOWN_KEY = "contact_cooldown_until";
 const DEFAULT_COOLDOWN_SECONDS = 60;
 const SUCCESS_HOLD_MS = 2500;
 const INTENT_CONFIG = {
-    hiring: {
-        emailRequired: true,
-        emailNote: "必填，便于联系",
-        namePlaceholder: "怎么称呼您 / 公司或团队",
-        emailPlaceholder: "hr@company.com",
-        messagePlaceholder: "简单介绍岗位方向、合作内容或联系方式…"
-    },
     tech: {
         emailRequired: true,
         emailNote: "必填，便于回复",
@@ -108,10 +101,17 @@ const INTENT_CONFIG = {
         namePlaceholder: "怎么称呼您（昵称即可）",
         emailPlaceholder: "选填，留邮箱可收到回复",
         messagePlaceholder: "随便说点什么，打个招呼、催更或留句反馈…"
+    },
+    other: {
+        emailRequired: true,
+        emailNote: "必填，便于回复",
+        namePlaceholder: "怎么称呼您 / 公司或团队",
+        emailPlaceholder: "you@example.com",
+        messagePlaceholder: "说明想聊的事项、合作方向或反馈…"
     }
 };
 function isContactIntent(value) {
-    return value === "hiring" || value === "tech" || value === "casual";
+    return value === "tech" || value === "casual" || value === "other";
 }
 function readContactDraft() {
     try {

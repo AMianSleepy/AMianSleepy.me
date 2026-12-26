@@ -25,7 +25,7 @@ export interface Env {
   ALLOWED_ORIGIN: string;
 }
 
-type ContactIntent = "hiring" | "tech" | "casual";
+type ContactIntent = "tech" | "casual" | "other";
 
 interface ContactBody {
   intent?: unknown;
@@ -38,9 +38,9 @@ interface ContactBody {
 }
 
 const INTENT_META: Record<ContactIntent, { label: string; prefix: string }> = {
-  hiring: { label: "合作/面试", prefix: "[合作/面试]" },
   tech: { label: "技术交流", prefix: "[技术交流]" },
   casual: { label: "随便聊聊", prefix: "[随便聊聊]" },
+  other: { label: "其他", prefix: "[其他]" },
 };
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -49,7 +49,7 @@ const MIN_ELAPSED_MS = 2000;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function normalizeIntent(raw: unknown): ContactIntent {
-  if (raw === "hiring" || raw === "tech" || raw === "casual") {
+  if (raw === "tech" || raw === "casual" || raw === "other") {
     return raw;
   }
   return "tech";

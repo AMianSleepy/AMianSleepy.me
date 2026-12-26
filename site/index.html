@@ -5,20 +5,20 @@
   <!-- 强制桌面视图：设定固定宽度为 1280px，禁用设备宽度自适应，使移动端渲染出缩小的桌面版网页 -->
   <meta name="viewport" content="width=1280" />
   <meta name="color-scheme" content="dark light" />
-  <meta name="description" content="AMianSleepy 的个人主页：项目作品、技能栈、文章与联系方式。" />
+  <meta name="description" content="AMianSleepy 的个人工作台：工业上位机软件开发（C# / WPF）、个人作品与开发记录。" />
   <meta name="author" content="AMianSleepy" />
   <link rel="canonical" href="https://amiansleepy.me/" />
 
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="AMianSleepy" />
-  <meta property="og:description" content="项目作品、技能栈、文章与联系方式。" />
+  <meta property="og:title" content="AMianSleepy · 工业上位机软件开发" />
+  <meta property="og:description" content="工业上位机软件开发（C# / WPF）、个人作品、技术栈与联系方式。" />
   <meta property="og:url" content="https://amiansleepy.me/" />
   <meta name="twitter:card" content="summary" />
 
   <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f7f8ff" media="(prefers-color-scheme: light)" />
 
-  <title>AMianSleepy</title>
+  <title>AMianSleepy · 工业上位机软件开发</title>
   <link rel="icon" type="image/webp" href="./assets/avatar.webp" />
   <link rel="stylesheet" href="./assets/css/main.css" />
   <link rel="stylesheet" href="./assets/css/journey.css" />
@@ -49,7 +49,7 @@
           <img class="brand-mark" src="./assets/avatar.webp" alt="" width="40" height="40" />
           <span class="brand-text">
             <span class="brand-title">AMianSleepy</span>
-            <span class="brand-sub">Front-end &amp; .NET Engineer</span>
+            <span class="brand-sub">工业上位机 · C# / WPF</span>
           </span>
         </a>
 
@@ -87,40 +87,37 @@
       <div class="container">
         <div class="hero-grid">
           <div class="hero-content fade-in-up">
-            <div class="chip-label">Available for hire</div>
+            <div class="chip-label">工业上位机开发 · C# / WPF</div>
             <h1 class="hero-title" id="hero-title">
-              构建<span class="text-gradient">高性能</span>且<br>
-              <span class="text-gradient">令人愉悦</span>的数字体验
+              让设备<span class="text-gradient">按流程跑</span>，<br>
+              也让操作界面顺手
             </h1>
             <p class="hero-lead">
-              我是 AMianSleepy，一名全栈开发者。专注于打造极致的用户界面与稳健的后端服务。
-              现有站点基于纯 HTML/CSS/TS 构建，保持轻量，随时准备接入 ASP.NET Core。
+              我是 AMian，做工业上位机软件开发。日常用 C# / WPF 写设备控制流程、串口 / Modbus 通讯，
+              配合运动控制与视觉集成做现场调试，把问题做到闭环。
             </p>
 
             <div class="cta-row">
-              <a class="btn primary glow" href="#projects">浏览作品</a>
-              <a class="btn ghost" href="./%E7%82%AB%E9%85%B7%E4%BB%AA%E8%A1%A8%E7%9B%98.html">
-                <span>实验室：炫酷仪表盘</span>
-              </a>
+              <a class="btn primary glow" href="#projects">看作品</a>
               <a class="btn ghost" href="./christmas/" target="_blank" rel="noopener noreferrer">
-                <span>3D 圣诞树贺卡</span>
+                <span>3D 圣诞页</span>
               </a>
             </div>
 
             <dl class="hero-stats">
               <div>
-                <dt>TypeScript</dt>
-                <dd>Interactive</dd>
+                <dt>C# / WPF</dt>
+                <dd>上位机开发</dd>
               </div>
               <div class="sep"></div>
               <div>
-                <dt>.NET 8</dt>
-                <dd>Ready</dd>
+                <dt>串口 / Modbus</dt>
+                <dd>设备通讯</dd>
               </div>
               <div class="sep"></div>
               <div>
-                <dt>Performance</dt>
-                <dd>Optimized</dd>
+                <dt>运动 / 视觉</dt>
+                <dd>现场调试</dd>
               </div>
             </dl>
           </div>
@@ -133,21 +130,21 @@
                    <div class="code-header">
                      <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
                    </div>
-                   <pre><code><span class="k">interface</span> <span class="t">Developer</span> {
-  <span class="p">name</span>: <span class="s">"AMianSleepy"</span>;
-  <span class="p">stack</span>: [<span class="s">"React"</span>, <span class="s">".NET"</span>, <span class="s">"Vue"</span>];
-  <span class="p">passion</span>: <span class="k">true</span>;
+                   <pre><code><span class="k">record</span> <span class="t">HostDev</span>(<span class="k">string</span> Name, <span class="k">string</span>[] Stack)
+{
+    <span class="k">public string</span> <span class="p">Focus</span> => <span class="s">"现场调试与闭环"</span>;
 }
 
-<span class="k">const</span> <span class="f">createValue</span> = () => {
-   <span class="k">return</span> <span class="k">new</span> <span class="t">Future</span>();
-};</code></pre>
+<span class="k">var</span> amian = <span class="k">new</span> <span class="t">HostDev</span>(
+    <span class="s">"AMian"</span>,
+    [<span class="s">"C#"</span>, <span class="s">"WPF"</span>, <span class="s">"串口 / Modbus"</span>]
+);</code></pre>
                  </div>
                  <div class="card-badge">
                    <span class="avatar-ph">AS</span>
                    <div>
-                      <b>AMianSleepy</b>
-                      <small>Full Stack Dev</small>
+                      <b>AMian</b>
+                      <small>工业上位机 · C# / WPF</small>
                    </div>
                  </div>
                </div>
@@ -233,40 +230,52 @@
 
         <div class="grid projects-grid">
           <article class="project-card reveal delay-1">
-            <div class="project-media gradient-1">
-              <div class="project-icon">🎨</div>
+            <div class="project-media project-media-clean">
+              <span class="project-index">01</span>
+              <span class="project-kind">在线体验</span>
             </div>
             <div class="project-body">
-              <h3 class="card-title"><a href="./%E7%82%AB%E9%85%B7%E4%BB%AA%E8%A1%A8%E7%9B%98.html" class="full-link">炫酷仪表盘 UI</a></h3>
-              <p class="card-desc">探索玻璃拟态与复杂数据可视化的前端实现。纯 CSS 动效，无 JS 库依赖。</p>
+              <h3 class="card-title"><a href="./christmas/" target="_blank" rel="noopener noreferrer" class="full-link">3D 圣诞粒子贺卡</a></h3>
+              <p class="card-desc">支持开局逐层生长、音乐盒音效、多礼花烟花与隔空手势交互；依赖全部离线打包，打开即用。</p>
               <div class="tag-row">
-                <span class="tag">HTML5</span><span class="tag">CSS3</span><span class="tag">Animation</span>
+                <span class="tag">WebGL</span><span class="tag">Web Audio</span><span class="tag">离线资源</span>
+              </div>
+              <div class="project-foot" aria-hidden="true">
+                <span>打开体验</span><span>↗</span>
               </div>
             </div>
           </article>
 
           <article class="project-card reveal delay-2">
-            <div class="project-media gradient-2">
-               <div class="project-icon">⚡</div>
+            <div class="project-media project-media-clean">
+              <span class="project-index">02</span>
+              <span class="project-kind">源码可查</span>
             </div>
             <div class="project-body">
-              <h3 class="card-title">个人站点架构</h3>
-              <p class="card-desc">当前站点源码。展示了如何用原生 Web 技术构建现代化、高性能的静态页面。</p>
+              <h3 class="card-title"><a href="https://github.com/AMianSleepy/MyToDo" target="_blank" rel="noopener noreferrer" class="full-link">DailyApp（MyToDo）</a></h3>
+              <p class="card-desc">WPF 桌面端（Prism / MVVM）对接 ASP.NET Core Web API 与 SQL Server，跑通接口联调与数据持久化闭环，含待办、备忘录与统计视图。</p>
               <div class="tag-row">
-                <span class="tag">TypeScript</span><span class="tag">Semantics</span><span class="tag">A11y</span>
+                <span class="tag">C#</span><span class="tag">WPF</span><span class="tag">Prism</span><span class="tag">Web API</span><span class="tag">SQL Server</span>
+              </div>
+              <div class="project-foot" aria-hidden="true">
+                <span>查看源码</span><span>↗</span>
               </div>
             </div>
           </article>
 
           <article class="project-card reveal delay-3">
-            <div class="project-media gradient-3">
-               <div class="project-icon">🛠️</div>
+            <div class="project-media project-media-clean">
+              <span class="project-index">03</span>
+              <span class="project-kind">源码可查</span>
             </div>
             <div class="project-body">
-              <h3 class="card-title">Minimal API 模板</h3>
-              <p class="card-desc">为后端准备的 ASP.NET Core 9.0 快速启动模板，集成 OpenAPI 与 JWT。</p>
+              <h3 class="card-title"><a href="https://github.com/AMianSleepy/AMianSleepy.me" target="_blank" rel="noopener noreferrer" class="full-link">AMianSleepy.me</a></h3>
+              <p class="card-desc">本站点源码。无前端构建框架，包含静态主页、Markdown 博客构建、Worker + D1 留言与评论系统（含邮件审核）。</p>
               <div class="tag-row">
-                <span class="tag">C#</span><span class="tag">.NET 9</span><span class="tag">Backend</span>
+                <span class="tag">HTML / CSS</span><span class="tag">TypeScript</span><span class="tag">Cloudflare Worker</span>
+              </div>
+              <div class="project-foot" aria-hidden="true">
+                <span>查看源码</span><span>↗</span>
               </div>
             </div>
           </article>
@@ -281,38 +290,47 @@
           <p class="section-desc">全栈开发能力，保持对新技术的敏锐度。</p>
         </div>
 
-        <div class="skills-layout">
-          <article class="panel reveal delay-1">
-            <div class="panel-head">
-               <div class="icon-box">💻</div>
-               <h3 class="panel-title">前端工程</h3>
+        <div class="skills-tiers reveal delay-1">
+          <div class="skill-tier">
+            <div class="skill-tier-meta">
+              <h3 class="skill-tier-title">日常使用</h3>
+              <p class="skill-tier-desc">主力开发、联调与排查问题</p>
             </div>
             <div class="chip-container">
-              <span class="chip">TypeScript</span>
-              <span class="chip">React</span>
-              <span class="chip">Vue.js</span>
-              <span class="chip">Tailwind CSS</span>
-              <span class="chip">Next.js</span>
-              <span class="chip">Vite</span>
-              <span class="chip">Three.js</span>
+              <span class="chip">C# / .NET</span>
+              <span class="chip">WPF</span>
+              <span class="chip">串口通讯 (SerialPort)</span>
+              <span class="chip">Modbus (RTU / TCP)</span>
+              <span class="chip">现场调试与日志排查</span>
+              <span class="chip">Git</span>
             </div>
-          </article>
+          </div>
 
-          <article class="panel reveal delay-2">
-            <div class="panel-head">
-               <div class="icon-box">⚙️</div>
-               <h3 class="panel-title">后端服务</h3>
+          <div class="skill-tier">
+            <div class="skill-tier-meta">
+              <h3 class="skill-tier-title">用过 / 集成过</h3>
+              <p class="skill-tier-desc">在项目里接通并落地过的模块</p>
             </div>
             <div class="chip-container">
-              <span class="chip">C# / .NET Core</span>
-              <span class="chip">ASP.NET WebAPI</span>
-              <span class="chip">Entity Framework</span>
-              <span class="chip">PostgreSQL</span>
-              <span class="chip">Redis</span>
-              <span class="chip">Docker</span>
-              <span class="chip">RabbitMQ</span>
+              <span class="chip">运动控制与 IO 集成</span>
+              <span class="chip">工业视觉 SDK 集成</span>
+              <span class="chip">Prism / MVVM</span>
+              <span class="chip">ASP.NET Core WebAPI</span>
+              <span class="chip">EF Core / SQL</span>
             </div>
-          </article>
+          </div>
+
+          <div class="skill-tier">
+            <div class="skill-tier-meta">
+              <h3 class="skill-tier-title">进阶方向</h3>
+              <p class="skill-tier-desc">正在持续打磨的工程能力</p>
+            </div>
+            <div class="chip-container">
+              <span class="chip">上位机模块化与架构解耦</span>
+              <span class="chip">状态机与异常恢复机制</span>
+              <span class="chip">工业网络协议深入（TCP / Socket）</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -339,7 +357,7 @@
       <div class="container">
         <div class="section-head">
           <h2 class="section-title" id="contact-title">留个言</h2>
-          <p class="section-desc">技术交流、合作意向或随便聊聊。</p>
+          <p class="section-desc">技术交流、随便聊聊或其他事项。</p>
         </div>
 
         <div class="contact">
@@ -349,8 +367,6 @@
               <span class="copy-email-badge" data-copy-badge>复制</span>
             </button>
             <div class="contact-bar-meta">
-              <span>24小时内回复</span>
-              <span class="contact-bar-sep" aria-hidden="true">·</span>
               <a class="contact-mailto" href="mailto:hi@amiansleepy.me">直接发邮件 ↗</a>
             </div>
           </div>
@@ -359,14 +375,14 @@
             <div class="field">
               <span class="field-label">留言意向</span>
               <div class="intent-group" role="radiogroup" aria-label="留言意向" data-intent-group>
-                <button class="intent-chip" type="button" role="radio" aria-checked="false" data-intent="hiring">
-                  <span aria-hidden="true">💼</span><span>合作/面试</span>
-                </button>
                 <button class="intent-chip" type="button" role="radio" aria-checked="false" data-intent="tech">
                   <span aria-hidden="true">🛠️</span><span>技术交流</span>
                 </button>
                 <button class="intent-chip is-active" type="button" role="radio" aria-checked="true" data-intent="casual">
                   <span aria-hidden="true">💬</span><span>随便聊聊</span>
+                </button>
+                <button class="intent-chip" type="button" role="radio" aria-checked="false" data-intent="other">
+                  <span aria-hidden="true">✉️</span><span>其他</span>
                 </button>
               </div>
             </div>
@@ -423,7 +439,7 @@
   <footer class="site-footer">
     <div class="container">
       <div class="footer-inner">
-        <p class="muted">© <span data-year></span> AMianSleepy. Built with HTML/CSS/TypeScript.</p>
+        <p class="muted">© <span data-year></span> AMianSleepy</p>
         <a class="link" href="#top">回到顶部</a>
       </div>
     </div>

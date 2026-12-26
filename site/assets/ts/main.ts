@@ -1,5 +1,5 @@
 export type Theme = "light" | "dark";
-export type ContactIntent = "hiring" | "tech" | "casual";
+export type ContactIntent = "tech" | "casual" | "other";
 
 export interface ContactPayload {
   intent: ContactIntent;
@@ -124,13 +124,6 @@ interface IntentConfig {
 }
 
 const INTENT_CONFIG: Record<ContactIntent, IntentConfig> = {
-  hiring: {
-    emailRequired: true,
-    emailNote: "必填，便于联系",
-    namePlaceholder: "怎么称呼您 / 公司或团队",
-    emailPlaceholder: "hr@company.com",
-    messagePlaceholder: "简单介绍岗位方向、合作内容或联系方式…"
-  },
   tech: {
     emailRequired: true,
     emailNote: "必填，便于回复",
@@ -144,11 +137,18 @@ const INTENT_CONFIG: Record<ContactIntent, IntentConfig> = {
     namePlaceholder: "怎么称呼您（昵称即可）",
     emailPlaceholder: "选填，留邮箱可收到回复",
     messagePlaceholder: "随便说点什么，打个招呼、催更或留句反馈…"
+  },
+  other: {
+    emailRequired: true,
+    emailNote: "必填，便于回复",
+    namePlaceholder: "怎么称呼您 / 公司或团队",
+    emailPlaceholder: "you@example.com",
+    messagePlaceholder: "说明想聊的事项、合作方向或反馈…"
   }
 };
 
 function isContactIntent(value: unknown): value is ContactIntent {
-  return value === "hiring" || value === "tech" || value === "casual";
+  return value === "tech" || value === "casual" || value === "other";
 }
 
 function readContactDraft(): ContactDraft | null {
