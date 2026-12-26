@@ -228,54 +228,187 @@
           <p class="section-desc">将设计与工程结合，创造有价值的工具。</p>
         </div>
 
-        <div class="grid projects-grid">
-          <article class="project-card reveal delay-1">
-            <div class="project-media project-media-clean">
-              <span class="project-index">01</span>
-              <span class="project-kind">在线体验</span>
-            </div>
-            <div class="project-body">
-              <h3 class="card-title"><a href="./christmas/" target="_blank" rel="noopener noreferrer" class="full-link">3D 圣诞粒子贺卡</a></h3>
-              <p class="card-desc">支持开局逐层生长、音乐盒音效、多礼花烟花与隔空手势交互；依赖全部离线打包，打开即用。</p>
-              <div class="tag-row">
-                <span class="tag">WebGL</span><span class="tag">Web Audio</span><span class="tag">离线资源</span>
-              </div>
-              <div class="project-foot" aria-hidden="true">
-                <span>打开体验</span><span>↗</span>
-              </div>
-            </div>
-          </article>
+        <div class="grid projects-grid projects-bento">
+          <article class="project-card project-theme-daily reveal delay-1" data-spotlight-card>
+            <div class="project-stage" aria-hidden="true">
+              <div class="mini-window">
+                <div class="mini-window-bar">
+                  <span class="mini-dot"></span><span class="mini-dot"></span><span class="mini-dot"></span>
+                  <span class="mini-window-title">DailyApp.slnx</span>
+                </div>
+                <div class="mini-window-body">
+                  <svg class="mini-schematic" viewBox="0 0 420 150" xmlns="http://www.w3.org/2000/svg" fill="none">
+                    <rect class="sch-box" x="14" y="44" width="96" height="62" rx="8" />
+                    <text class="sch-text" x="62" y="71" text-anchor="middle">WPF</text>
+                    <text class="sch-label" x="62" y="89" text-anchor="middle">(Prism)</text>
 
-          <article class="project-card reveal delay-2">
-            <div class="project-media project-media-clean">
-              <span class="project-index">02</span>
-              <span class="project-kind">源码可查</span>
+                    <line class="sch-line-accent" x1="114" y1="75" x2="152" y2="75" />
+                    <polyline class="sch-line-accent" points="148,70 154,75 148,80" />
+                    <text class="sch-label" x="134" y="65" text-anchor="middle">REST</text>
+
+                    <rect class="sch-box-accent" x="158" y="44" width="104" height="62" rx="8" />
+                    <text class="sch-text" x="210" y="71" text-anchor="middle">Web API</text>
+                    <text class="sch-label" x="210" y="89" text-anchor="middle">(.NET 8)</text>
+
+                    <line class="sch-line-accent" x1="266" y1="75" x2="304" y2="75" />
+                    <polyline class="sch-line-accent" points="300,70 306,75 300,80" />
+                    <text class="sch-label" x="286" y="65" text-anchor="middle">EF Core</text>
+
+                    <rect class="sch-box" x="310" y="44" width="96" height="62" rx="8" />
+                    <text class="sch-text" x="358" y="71" text-anchor="middle">SQL</text>
+                    <text class="sch-label" x="358" y="89" text-anchor="middle">Server</text>
+                  </svg>
+                </div>
+              </div>
             </div>
             <div class="project-body">
-              <h3 class="card-title"><a href="https://github.com/AMianSleepy/MyToDo" target="_blank" rel="noopener noreferrer" class="full-link">DailyApp（MyToDo）</a></h3>
+              <div class="project-head">
+                <h3 class="card-title"><a href="https://github.com/AMianSleepy/MyToDo" target="_blank" rel="noopener noreferrer" class="full-link">DailyApp（MyToDo）</a></h3>
+                <span class="project-badge is-repo">源码可查</span>
+              </div>
               <p class="card-desc">WPF 桌面端（Prism / MVVM）对接 ASP.NET Core Web API 与 SQL Server，跑通接口联调与数据持久化闭环，含待办、备忘录与统计视图。</p>
-              <div class="tag-row">
-                <span class="tag">C#</span><span class="tag">WPF</span><span class="tag">Prism</span><span class="tag">Web API</span><span class="tag">SQL Server</span>
-              </div>
-              <div class="project-foot" aria-hidden="true">
-                <span>查看源码</span><span>↗</span>
+              <div class="project-meta-row">
+                <div class="tag-row">
+                  <span class="tag">C#</span><span class="tag">WPF</span><span class="tag">Prism</span><span class="tag">Web API</span><span class="tag">SQL Server</span>
+                </div>
+                <span class="project-cta-hint" aria-hidden="true">查看源码 ↗</span>
               </div>
             </div>
           </article>
 
-          <article class="project-card reveal delay-3">
-            <div class="project-media project-media-clean">
-              <span class="project-index">03</span>
-              <span class="project-kind">源码可查</span>
+          <article class="project-card project-theme-halcon reveal delay-2" data-spotlight-card>
+            <div class="project-stage" aria-hidden="true">
+              <div class="mini-window">
+                <div class="mini-window-bar">
+                  <span class="mini-dot"></span><span class="mini-dot"></span><span class="mini-dot"></span>
+                  <span class="mini-window-title">HWindow · HDevEngine</span>
+                </div>
+                <div class="mini-window-body">
+                  <svg class="mini-schematic" viewBox="0 0 420 150" xmlns="http://www.w3.org/2000/svg" fill="none">
+                    <rect class="sch-box" x="20" y="16" width="246" height="118" rx="6" />
+                    <path class="sch-grid" d="M81 16 V134 M143 16 V134 M205 16 V134 M20 55 H266 M20 95 H266" />
+                    <path class="sch-grid" d="M40 16 V22 M60 16 V22 M101 16 V22 M122 16 V22 M164 16 V22 M184 16 V22 M226 16 V22 M246 16 V22 M20 35 H26 M20 75 H26 M20 115 H26" />
+
+                    <rect class="sch-box-dashed" x="48" y="34" width="164" height="82" rx="3" />
+                    <text class="sch-label" x="55" y="47">ROI</text>
+
+                    <rect class="sch-box-accent" x="106" y="54" width="66" height="44" rx="2" />
+                    <g class="sch-crosshair">
+                      <line x1="127" y1="76" x2="151" y2="76" />
+                      <line x1="139" y1="64" x2="139" y2="88" />
+                      <circle cx="139" cy="76" r="5" />
+                      <circle cx="139" cy="76" r="1.4" fill="currentColor" stroke="none" />
+                    </g>
+
+                    <line class="sch-line-accent" x1="266" y1="75" x2="287" y2="75" />
+                    <polyline class="sch-line-accent" points="283,70 289,75 283,80" />
+
+                    <rect class="sch-box-accent" x="292" y="16" width="108" height="28" rx="6" />
+                    <text class="sch-text" x="346" y="34" text-anchor="middle">Match</text>
+
+                    <line class="sch-line" x1="346" y1="44" x2="346" y2="57" />
+                    <polyline class="sch-line" points="342,53 346,59 350,53" />
+
+                    <rect class="sch-box" x="292" y="61" width="108" height="28" rx="6" />
+                    <text class="sch-text" x="346" y="79" text-anchor="middle">Mask</text>
+
+                    <line class="sch-line" x1="346" y1="89" x2="346" y2="102" />
+                    <polyline class="sch-line" points="342,98 346,104 350,98" />
+
+                    <rect class="sch-box" x="292" y="106" width="108" height="28" rx="6" />
+                    <text class="sch-text" x="346" y="124" text-anchor="middle">XML</text>
+                  </svg>
+                </div>
+              </div>
             </div>
             <div class="project-body">
-              <h3 class="card-title"><a href="https://github.com/AMianSleepy/AMianSleepy.me" target="_blank" rel="noopener noreferrer" class="full-link">AMianSleepy.me</a></h3>
-              <p class="card-desc">本站点源码。无前端构建框架，包含静态主页、Markdown 博客构建、Worker + D1 留言与评论系统（含邮件审核）。</p>
-              <div class="tag-row">
-                <span class="tag">HTML / CSS</span><span class="tag">TypeScript</span><span class="tag">Cloudflare Worker</span>
+              <div class="project-head">
+                <h3 class="card-title"><a href="https://github.com/AMianSleepy/halcon-winforms-demo" target="_blank" rel="noopener noreferrer" class="full-link">halcon-winforms-demo</a></h3>
+                <span class="project-badge is-repo">源码可查</span>
               </div>
-              <div class="project-foot" aria-hidden="true">
-                <span>查看源码</span><span>↗</span>
+              <p class="card-desc">基于 C# WinForms 与 MVTec HALCON 的视觉示例，包含形状 / NCC 匹配、画笔掩膜编辑、HDevEngine 外部过程调用与 XML 参数持久化（不含商业运行库与示例图）。</p>
+              <div class="project-meta-row">
+                <div class="tag-row">
+                  <span class="tag">C#</span><span class="tag">WinForms</span><span class="tag">HALCON</span><span class="tag">HDevEngine</span>
+                </div>
+                <span class="project-cta-hint" aria-hidden="true">查看源码 ↗</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="project-card project-theme-christmas reveal delay-3" data-spotlight-card>
+            <div class="project-stage" aria-hidden="true">
+              <div class="mini-window mini-window-media">
+                <div class="mini-window-bar">
+                  <span class="mini-dot"></span><span class="mini-dot"></span><span class="mini-dot"></span>
+                  <span class="mini-window-title">amiansleepy.me/christmas</span>
+                </div>
+                <div class="mini-window-body mini-window-photo">
+                  <img src="./assets/img/christmas-preview.webp" alt="3D 圣诞粒子贺卡预览" loading="lazy" width="960" height="540" />
+                </div>
+              </div>
+            </div>
+            <div class="project-body">
+              <div class="project-head">
+                <h3 class="card-title"><a href="./christmas/" target="_blank" rel="noopener noreferrer" class="full-link">3D 圣诞粒子贺卡</a></h3>
+                <span class="project-badge is-live">在线体验</span>
+              </div>
+              <p class="card-desc">支持开局逐层生长、音乐盒音效、多礼花烟花与隔空手势交互；依赖全部离线打包，打开即用。</p>
+              <div class="project-meta-row">
+                <div class="tag-row">
+                  <span class="tag">WebGL</span><span class="tag">Web Audio</span><span class="tag">离线资源</span>
+                </div>
+                <span class="project-cta-hint" aria-hidden="true">打开体验 ↗</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="project-card project-theme-site reveal delay-4" data-spotlight-card>
+            <div class="project-stage" aria-hidden="true">
+              <div class="mini-window">
+                <div class="mini-window-bar">
+                  <span class="mini-dot"></span><span class="mini-dot"></span><span class="mini-dot"></span>
+                  <span class="mini-window-title">amiansleepy.me</span>
+                </div>
+                <div class="mini-window-body">
+                  <svg class="mini-schematic" viewBox="0 0 420 150" xmlns="http://www.w3.org/2000/svg" fill="none">
+                    <rect class="sch-box" x="22" y="49" width="100" height="52" rx="8" />
+                    <text class="sch-text" x="72" y="72" text-anchor="middle">HTML / MD</text>
+                    <text class="sch-label" x="72" y="89" text-anchor="middle">Static</text>
+
+                    <line class="sch-line-accent" x1="124" y1="75" x2="155" y2="75" />
+                    <polyline class="sch-line-accent" points="151,70 157,75 151,80" />
+
+                    <rect class="sch-box-accent" x="160" y="49" width="104" height="52" rx="8" />
+                    <text class="sch-text" x="212" y="72" text-anchor="middle">CF Worker</text>
+                    <text class="sch-label" x="212" y="89" text-anchor="middle">API</text>
+
+                    <path class="sch-line-accent" d="M264 75 H276 Q282 75 282 69 V48 Q282 42 288 42 H295" />
+                    <polyline class="sch-line-accent" points="291,37 297,42 291,47" />
+
+                    <path class="sch-line" d="M264 75 H276 Q282 75 282 81 V102 Q282 108 288 108 H295" />
+                    <polyline class="sch-line" points="291,103 297,108 291,113" />
+
+                    <rect class="sch-box" x="300" y="18" width="98" height="48" rx="8" />
+                    <text class="sch-text" x="349" y="46" text-anchor="middle">D1</text>
+
+                    <rect class="sch-box" x="300" y="84" width="98" height="48" rx="8" />
+                    <text class="sch-text" x="349" y="112" text-anchor="middle">Email 审核</text>
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div class="project-body">
+              <div class="project-head">
+                <h3 class="card-title"><a href="https://github.com/AMianSleepy/AMianSleepy.me" target="_blank" rel="noopener noreferrer" class="full-link">AMianSleepy.me</a></h3>
+                <span class="project-badge is-repo">源码可查</span>
+              </div>
+              <p class="card-desc">本站点源码。无前端构建框架，包含静态主页、Markdown 博客构建、Worker + D1 留言与评论系统（含邮件审核）。</p>
+              <div class="project-meta-row">
+                <div class="tag-row">
+                  <span class="tag">HTML / CSS</span><span class="tag">TypeScript</span><span class="tag">Cloudflare Worker</span>
+                </div>
+                <span class="project-cta-hint" aria-hidden="true">查看源码 ↗</span>
               </div>
             </div>
           </article>

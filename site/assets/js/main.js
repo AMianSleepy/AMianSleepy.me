@@ -664,10 +664,44 @@ export function initScrollReveal() {
         observer.observe(el);
     });
 }
+export function initProjectCardSpotlight() {
+    const cards = document.querySelectorAll("[data-spotlight-card]");
+    if (cards.length === 0)
+        return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        !window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+        return;
+    }
+    cards.forEach((card) => {
+        let rafId = null;
+        let clientX = 0;
+        let clientY = 0;
+        const update = () => {
+            rafId = null;
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty("--mx", `${clientX - rect.left}px`);
+            card.style.setProperty("--my", `${clientY - rect.top}px`);
+        };
+        card.addEventListener("pointermove", (ev) => {
+            clientX = ev.clientX;
+            clientY = ev.clientY;
+            if (rafId === null) {
+                rafId = window.requestAnimationFrame(update);
+            }
+        }, { passive: true });
+        card.addEventListener("pointerleave", () => {
+            if (rafId !== null) {
+                window.cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+        }, { passive: true });
+    });
+}
 initThemeToggle();
 initNavToggle();
 initYear();
 initContactForm();
 initCopyEmail();
 initScrollReveal();
+initProjectCardSpotlight();
 //# sourceMappingURL=main.js.map
