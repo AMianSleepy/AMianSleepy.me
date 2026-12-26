@@ -245,14 +245,20 @@ function setCustomizeButtonHidden(hidden) {
   if (btnCustomize) btnCustomize.hidden = hidden;
 }
 
+const CJK_CHAR_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
+
 function renderCardContent() {
   if (currentCard.to) {
     artToEl.textContent = `Dear ${currentCard.to},`;
+    artToEl.classList.toggle('is-cjk', CJK_CHAR_RE.test(currentCard.to));
     artToEl.hidden = false;
   } else {
+    artToEl.classList.remove('is-cjk');
     artToEl.hidden = true;
   }
-  artFromEl.textContent = `— ${currentCard.from || DEFAULT_CARD.from}`;
+  const fromName = currentCard.from || DEFAULT_CARD.from;
+  artFromEl.textContent = `— ${fromName}`;
+  artFromEl.classList.toggle('is-cjk', CJK_CHAR_RE.test(fromName));
 }
 
 function updateMusicUi(playing) {

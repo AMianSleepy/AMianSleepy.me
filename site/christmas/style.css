@@ -9,8 +9,8 @@
   --text-main: #f8fafc;
   --text-muted: rgba(241, 245, 249, 0.78);
   --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --font-serif: "Palatino Linotype", "Book Antiqua", "Georgia", "Times New Roman", "Songti SC", serif;
-  --font-script: "Snell Roundhand", "Segoe Script", "Gabriola", "Apple Chancery", "Palatino Linotype", "Georgia", cursive, serif;
+  --font-serif: "Palatino Linotype", "Book Antiqua", "Georgia", "Times New Roman", "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", "Microsoft YaHei", serif;
+  --font-script: "Snell Roundhand", "Segoe Script", "Gabriola", "Apple Chancery", "Kaiti SC", "STKaiti", "KaiTi", "STFangsong", "Noto Serif SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", cursive, serif;
 }
 
 body[data-theme="frost"] {
@@ -472,6 +472,14 @@ body.is-immersive .art-toggle {
   text-shadow: 0 0 18px var(--accent-soft);
 }
 
+/* Harmonized CJK calligraphy optical sizing & upright rendering (prevents jagged faux-italic or SimSun fallback) */
+.art-to.is-cjk {
+  font-family: "Snell Roundhand", "Segoe Script", "Apple Chancery", "Kaiti SC", "STKaiti", "KaiTi", "STFangsong", "Noto Serif SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
+  font-size: clamp(20px, 2.25vw, 27px);
+  font-style: normal;
+  letter-spacing: 0.05em;
+}
+
 .art-title {
   margin: 0;
   display: flex;
@@ -537,6 +545,11 @@ body.is-immersive .art-toggle {
   letter-spacing: 0.08em;
   color: rgba(248, 250, 252, 0.88);
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+}
+
+.art-from.is-cjk {
+  font-style: normal;
+  letter-spacing: 0.06em;
 }
 
 /* Subtle Floating Toggle (Only text-free minimal pill) */
