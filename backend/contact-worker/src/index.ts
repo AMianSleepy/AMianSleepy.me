@@ -64,6 +64,18 @@ function escapeHtml(str: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function sanitizeSingleLine(str: string): string {
+  return str.replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function normalizeMessageText(str: string): string {
+  return str
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function parseAllowedOrigins(raw: string): Set<string> {
   return new Set(
     raw
@@ -188,9 +200,9 @@ export default {
     }
 
     const intent = normalizeIntent(body.intent);
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    const email = typeof body.email === "string" ? body.email.trim() : "";
-    const message = typeof body.message === "string" ? body.message.trim() : "";
+    const name = typeof body.name === "string" ? sanitizeSingleLine(body.name) : "";
+    const email = typeof body.email === "string" ? sanitizeSingleLine(body.email) : "";
+    const message = typeof body.message === "string" ? normalizeMessageText(body.message) : "";
     const website = typeof body.website === "string" ? body.website.trim() : "";
 
     // 蜜罐命中：静默返回 202，不消耗发信额度

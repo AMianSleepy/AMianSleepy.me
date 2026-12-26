@@ -246,6 +246,16 @@ function loadTurnstileScript() {
     });
     return turnstileScriptPromise;
 }
+function sanitizeSingleLine(value) {
+    return value.replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
+}
+function normalizeMessageText(value) {
+    return value
+        .replace(/\r\n?/g, "\n")
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
 export function initContactForm() {
     const form = document.querySelector("[data-contact-form]");
     const hint = document.querySelector("[data-form-hint]");
@@ -258,6 +268,7 @@ export function initContactForm() {
     const submitLabel = submitButton?.querySelector("[data-submit-label]") ?? null;
     const intentChips = Array.from(form.querySelectorAll("[data-intent]"));
     const emailNote = form.querySelector("[data-email-note]");
+    const messageCounter = form.querySelector("[data-message-counter]");
     const nameInput = form.querySelector("#name");
     const emailInput = form.querySelector("#email");
     const messageInput = form.querySelector("#message");
@@ -306,9 +317,18 @@ export function initContactForm() {
         setFieldError("email", "");
         setFieldError("message", "");
     };
+    const updateMessageCounter = () => {
+        if (!messageCounter || !messageInput)
+            return;
+        const max = messageInput.maxLength > 0 ? messageInput.maxLength : 1200;
+        const current = messageInput.value.length;
+        messageCounter.textContent = `${current} / ${max}`;
+        messageCounter.classList.toggle("is-limit", current >= max);
+    };
     const validateField = (field) => {
-        const value = fieldElements[field].input?.value.trim() ?? "";
+        const raw = fieldElements[field].input?.value ?? "";
         if (field === "name") {
+            const value = sanitizeSingleLine(raw);
             if (!value)
                 return "请填写称呼";
             if (value.length > 60)
@@ -316,15 +336,17 @@ export function initContactForm() {
             return "";
         }
         if (field === "email") {
+            const value = sanitizeSingleLine(raw);
             const emailRequired = INTENT_CONFIG[currentIntent].emailRequired;
             if (!value)
                 return emailRequired ? "请填写邮箱，便于回复" : "";
-            if (!EMAIL_PATTERN.test(value))
-                return "请输入有效的邮箱地址";
             if (value.length > 120)
                 return "邮箱最多 120 个字符";
+            if (!EMAIL_PATTERN.test(value))
+                return "请输入有效的邮箱地址";
             return "";
         }
+        const value = normalizeMessageText(raw);
         if (!value)
             return "请填写留言内容";
         if (value.length > 1200)
@@ -429,6 +451,7 @@ export function initContactForm() {
     else {
         applyIntent("casual", false);
     }
+    updateMessageCounter();
     const storedCooldownUntil = readCooldownUntil();
     if (storedCooldownUntil > Date.now()) {
         startCooldown(storedCooldownUntil);
@@ -470,6 +493,8 @@ export function initContactForm() {
         if (!input)
             return;
         input.addEventListener("input", () => {
+            if (field === "message")
+                updateMessageCounter();
             saveDraft();
             if (fieldElements[field].wrapper?.classList.contains("is-invalid")) {
                 const err = validateField(field);
@@ -537,9 +562,9 @@ export function initContactForm() {
         const fd = new FormData(form);
         const payload = {
             intent: currentIntent,
-            name: String(fd.get("name") ?? "").trim(),
-            email: String(fd.get("email") ?? "").trim(),
-            message: String(fd.get("message") ?? "").trim(),
+            name: sanitizeSingleLine(String(fd.get("name") ?? "")),
+            email: sanitizeSingleLine(String(fd.get("email") ?? "")),
+            message: normalizeMessageText(String(fd.get("message") ?? "")),
             website: String(fd.get("website") ?? "").trim(),
             elapsedMs: Date.now() - formLoadedAt,
             ...(sitekey ? { turnstileToken } : {})
@@ -556,6 +581,7 @@ export function initContactForm() {
             const keepIntent = currentIntent;
             form.reset();
             applyIntent(keepIntent, false);
+            updateMessageCounter();
             stopTimers();
             setButtonState("success", "已发送");
             setFormHint(hint, "", "success");

@@ -79,6 +79,18 @@ function escapeHtml(str: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function sanitizeSingleLine(str: string): string {
+  return str.replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function normalizeMessageText(str: string): string {
+  return str
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function json(
   data: Record<string, unknown>,
   status: number,
@@ -315,11 +327,11 @@ export async function handlePostComment(
   }
 
   const slug = typeof body.slug === "string" ? body.slug.trim() : "";
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  const email = typeof body.email === "string" ? body.email.trim() : "";
-  const content = typeof body.content === "string" ? body.content.trim() : "";
+  const name = typeof body.name === "string" ? sanitizeSingleLine(body.name) : "";
+  const email = typeof body.email === "string" ? sanitizeSingleLine(body.email) : "";
+  const content = typeof body.content === "string" ? normalizeMessageText(body.content) : "";
   const rawParentId = typeof body.parentId === "string" ? body.parentId.trim() : "";
-  const rawReplyToName = typeof body.replyToName === "string" ? body.replyToName.trim().slice(0, 40) : "";
+  const rawReplyToName = typeof body.replyToName === "string" ? sanitizeSingleLine(body.replyToName).slice(0, 40) : "";
 
   if (!SLUG_PATTERN.test(slug)) {
     return json({ error: "无效的文章标识" }, 400, corsHeaders);
@@ -333,7 +345,10 @@ export async function handlePostComment(
   if (content.length > 1000) {
     return json({ error: "评论内容最多 1000 个字符" }, 400, corsHeaders);
   }
-  if (email && (!EMAIL_PATTERN.test(email) || email.length > 120)) {
+  if (email && email.length > 120) {
+    return json({ error: "邮箱最多 120 个字符" }, 400, corsHeaders);
+  }
+  if (email && !EMAIL_PATTERN.test(email)) {
     return json({ error: "邮箱格式不正确" }, 400, corsHeaders);
   }
 

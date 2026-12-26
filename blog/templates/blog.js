@@ -510,6 +510,7 @@ function setupCommentsAndReactions() {
   const submitLabel = root.querySelector("[data-comment-submit-label]");
   const hintEl = root.querySelector("[data-comment-hint]");
   const turnstileSlot = root.querySelector("[data-comment-turnstile]");
+  const contentCounter = root.querySelector("[data-comment-counter]");
   const nameInput = root.querySelector("#comment-name");
   const emailInput = root.querySelector("#comment-email");
   const contentInput = root.querySelector("#comment-content");
@@ -517,6 +518,24 @@ function setupCommentsAndReactions() {
   const giscusMount = root.querySelector("[data-giscus-mount]");
   const giscusFallback = root.querySelector("[data-giscus-fallback]");
   const reactionButtons = Array.from(root.querySelectorAll("[data-reaction]"));
+
+  const sanitizeSingleLine = (value) =>
+    String(value ?? "").replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
+
+  const normalizeMessageText = (value) =>
+    String(value ?? "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+
+  const updateContentCounter = () => {
+    if (!(contentCounter instanceof HTMLElement) || !(contentInput instanceof HTMLTextAreaElement)) return;
+    const max = contentInput.maxLength > 0 ? contentInput.maxLength : 1000;
+    const current = contentInput.value.length;
+    contentCounter.textContent = `${current} / ${max}`;
+    contentCounter.classList.toggle("is-limit", current >= max);
+  };
 
   const localCommentsKey = `blog_local_comments_${slug}`;
   const localReactionsKey = `blog_reactions_${slug}`;
@@ -572,17 +591,21 @@ function setupCommentsAndReactions() {
 
   const validateField = (field) => {
     const el = field === "name" ? nameInput : field === "email" ? emailInput : contentInput;
-    const val = el && "value" in el ? String(el.value).trim() : "";
+    const raw = el && "value" in el ? String(el.value) : "";
     if (field === "name") {
+      const val = sanitizeSingleLine(raw);
       if (!val) return "请填写称呼";
       if (val.length > 40) return "称呼最多 40 个字符";
       return "";
     }
     if (field === "email") {
+      const val = sanitizeSingleLine(raw);
       if (!val) return "";
-      if (!COMMENT_EMAIL_PATTERN.test(val) || val.length > 120) return "请输入有效的邮箱地址";
+      if (val.length > 120) return "邮箱最多 120 个字符";
+      if (!COMMENT_EMAIL_PATTERN.test(val)) return "请输入有效的邮箱地址";
       return "";
     }
+    const val = normalizeMessageText(raw);
     if (!val) return "请填写评论内容";
     if (val.length > 1000) return "评论最多 1000 个字符";
     return "";
@@ -1016,11 +1039,14 @@ function setupCommentsAndReactions() {
     loadTurnstileIfNeeded();
   }
 
+  updateContentCounter();
+
   // 提交报错后重新输入修正即时清除红框（仅在点击发送时校验）
   ["name", "email", "content"].forEach((field) => {
     const input = field === "name" ? nameInput : field === "email" ? emailInput : contentInput;
     if (!(input instanceof HTMLElement)) return;
     input.addEventListener("input", () => {
+      if (field === "content") updateContentCounter();
       const wrapper = root.querySelector(`[data-comment-field="${field}"]`);
       if (wrapper?.classList.contains("is-invalid") && !validateField(field)) {
         setFieldError(field, "");
@@ -1062,12 +1088,12 @@ function setupCommentsAndReactions() {
 
     const payload = {
       slug,
-      name: nameInput && "value" in nameInput ? String(nameInput.value).trim() : "",
-      email: emailInput && "value" in emailInput ? String(emailInput.value).trim() : "",
-      content: contentInput && "value" in contentInput ? String(contentInput.value).trim() : "",
+      name: nameInput && "value" in nameInput ? sanitizeSingleLine(nameInput.value) : "",
+      email: emailInput && "value" in emailInput ? sanitizeSingleLine(emailInput.value) : "",
+      content: contentInput && "value" in contentInput ? normalizeMessageText(contentInput.value) : "",
       website: websiteInput && "value" in websiteInput ? String(websiteInput.value).trim() : "",
       elapsedMs: Date.now() - formLoadedAt,
-      ...(replyParentId ? { parentId: replyParentId, replyToName } : {}),
+      ...(replyParentId ? { parentId: replyParentId, replyToName: sanitizeSingleLine(replyToName).slice(0, 40) } : {}),
       ...(sitekey ? { turnstileToken } : {}),
     };
 
@@ -1104,6 +1130,7 @@ function setupCommentsAndReactions() {
 
       // 保留称呼与邮箱便于下次留言，仅清空正文与回复目标
       if (contentInput && "value" in contentInput) contentInput.value = "";
+      updateContentCounter();
       setReplyTarget(null, null);
       setFieldError("name", "");
       setFieldError("email", "");

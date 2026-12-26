@@ -1433,6 +1433,19 @@ a:hover {
   color: var(--muted2);
 }
 
+.comment-char-counter {
+  font-variant-numeric: tabular-nums;
+  transition: color 0.2s;
+}
+
+.comment-char-counter.is-limit {
+  color: #fb7185;
+}
+
+[data-theme="light"] .comment-char-counter.is-limit {
+  color: #e11d48;
+}
+
 .comment-field input,
 .comment-field textarea {
   width: 100%;

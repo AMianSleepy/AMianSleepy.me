@@ -544,7 +544,10 @@ export function buildPostHtml(
       </div>
 
       <div class="comment-field" data-comment-field="content">
-        <label for="comment-content">评论内容</label>
+        <label for="comment-content">
+          <span>评论内容</span>
+          <span class="comment-field-note comment-char-counter" data-comment-counter>0 / 1000</span>
+        </label>
         <textarea id="comment-content" name="content" rows="3" maxlength="1000" placeholder="写下想法、问题或建议…" required></textarea>
         <p class="comment-field-error" data-comment-error="content" hidden></p>
       </div>
