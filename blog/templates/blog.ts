@@ -1,11 +1,173 @@
-const THEME_KEY = "theme";
+type Theme = "light" | "dark";
+type ReactionKey = "useful" | "hype" | "question";
+type CommentTab = "guest" | "github";
+type CommentFieldName = "name" | "email" | "content";
+type SubmitButtonState = "idle" | "sending" | "success" | "cooldown";
 
-function getCurrentTheme() {
+interface TurnstileRenderOptions {
+  sitekey: string;
+  theme?: "light" | "dark" | "auto";
+  callback?: (token: string) => void;
+  "expired-callback"?: () => void;
+  "error-callback"?: () => void;
+}
+
+interface BlogTurnstileApi {
+  render(container: HTMLElement, options: TurnstileRenderOptions): string;
+  reset(widgetId?: string): void;
+}
+
+declare global {
+  interface Window {
+    turnstile?: BlogTurnstileApi;
+  }
+}
+
+interface ReactionCounts {
+  useful: number;
+  hype: number;
+  question: number;
+}
+
+type ActiveReactionsMap = Partial<Record<ReactionKey, boolean>>;
+
+interface StoredCommentItem {
+  id: string;
+  parentId: string | null;
+  replyToName: string | null;
+  name: string;
+  content: string;
+  createdAt: string;
+}
+
+interface ServerCommentReply {
+  id: string;
+  parentId: string;
+  replyToName: string | null;
+  name: string;
+  content: string;
+  createdAt: string;
+}
+
+interface ServerCommentThread {
+  id: string;
+  floor: number;
+  name: string;
+  content: string;
+  createdAt: string;
+  replies: ServerCommentReply[];
+}
+
+interface CommentHeaderOptions {
+  name: string;
+  floor?: number;
+  replyToName?: string | null;
+  createdAt: string;
+  rootId: string;
+}
+
+interface CommentsApiResponse {
+  comments?: unknown;
+  reactions?: unknown;
+}
+
+interface ReactionApiResponse {
+  reactions?: unknown;
+}
+
+interface PostCommentApiResponse {
+  comment?: unknown;
+  error?: unknown;
+  retryAfter?: unknown;
+}
+
+const THEME_KEY = "theme";
+const COMMENT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let blogTurnstilePromise: Promise<void> | null = null;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isReactionKey(value: string): value is ReactionKey {
+  return value === "useful" || value === "hype" || value === "question";
+}
+
+function parseReactionCounts(raw: unknown): ReactionCounts | null {
+  if (!isRecord(raw)) return null;
+  return {
+    useful: Math.max(0, Number(raw.useful ?? 0) || 0),
+    hype: Math.max(0, Number(raw.hype ?? 0) || 0),
+    question: Math.max(0, Number(raw.question ?? 0) || 0),
+  };
+}
+
+function parseStoredComment(raw: unknown): StoredCommentItem | null {
+  if (!isRecord(raw)) return null;
+  const id = typeof raw.id === "string" ? raw.id : "";
+  const name = typeof raw.name === "string" ? raw.name : "";
+  const content = typeof raw.content === "string" ? raw.content : "";
+  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : "";
+  if (!id || !name || !content) return null;
+  return {
+    id,
+    parentId: typeof raw.parentId === "string" && raw.parentId ? raw.parentId : null,
+    replyToName: typeof raw.replyToName === "string" && raw.replyToName ? raw.replyToName : null,
+    name,
+    content,
+    createdAt,
+  };
+}
+
+function parseServerReply(raw: unknown): ServerCommentReply | null {
+  if (!isRecord(raw)) return null;
+  const id = typeof raw.id === "string" ? raw.id : "";
+  const parentId = typeof raw.parentId === "string" ? raw.parentId : "";
+  const name = typeof raw.name === "string" ? raw.name : "";
+  const content = typeof raw.content === "string" ? raw.content : "";
+  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : "";
+  if (!id || !parentId || !name || !content) return null;
+  return {
+    id,
+    parentId,
+    replyToName: typeof raw.replyToName === "string" && raw.replyToName ? raw.replyToName : null,
+    name,
+    content,
+    createdAt,
+  };
+}
+
+function parseServerThreads(raw: unknown): ServerCommentThread[] {
+  if (!Array.isArray(raw)) return [];
+  const threads: ServerCommentThread[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const id = typeof item.id === "string" ? item.id : "";
+    const name = typeof item.name === "string" ? item.name : "";
+    const content = typeof item.content === "string" ? item.content : "";
+    const createdAt = typeof item.createdAt === "string" ? item.createdAt : "";
+    const floor = typeof item.floor === "number" && Number.isFinite(item.floor)
+      ? item.floor
+      : threads.length + 1;
+    if (!id || !name || !content) continue;
+    const replies: ServerCommentReply[] = [];
+    if (Array.isArray(item.replies)) {
+      for (const rawReply of item.replies) {
+        const parsedReply = parseServerReply(rawReply);
+        if (parsedReply) replies.push(parsedReply);
+      }
+    }
+    threads.push({ id, floor, name, content, createdAt, replies });
+  }
+  return threads;
+}
+
+function getCurrentTheme(): Theme {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
-function sendGiscusTheme(theme) {
-  const iframe = document.querySelector("iframe.giscus-frame");
+function sendGiscusTheme(theme: Theme): void {
+  const iframe = document.querySelector<HTMLIFrameElement>("iframe.giscus-frame");
   if (!iframe || !iframe.contentWindow) return;
   iframe.contentWindow.postMessage(
     {
@@ -19,7 +181,7 @@ function sendGiscusTheme(theme) {
   );
 }
 
-function applyTheme(theme) {
+function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
   try {
     localStorage.setItem(THEME_KEY, theme);
@@ -33,7 +195,7 @@ function applyTheme(theme) {
   sendGiscusTheme(theme);
 }
 
-function setupThemeToggle() {
+function setupThemeToggle(): void {
   const btn = document.querySelector("[data-theme-toggle]");
   if (!btn) return;
   btn.setAttribute("aria-pressed", String(getCurrentTheme() === "light"));
@@ -42,7 +204,7 @@ function setupThemeToggle() {
   });
 }
 
-async function copyText(text) {
+async function copyText(text: string): Promise<void> {
   if (navigator.clipboard && window.isSecureContext) {
     await navigator.clipboard.writeText(text);
     return;
@@ -57,12 +219,12 @@ async function copyText(text) {
   ta.remove();
 }
 
-function flashDone(button, doneText = "已复制 ✓", duration = 1600) {
+function flashDone(button: HTMLButtonElement, doneText = "已复制 ✓", duration = 1600): void {
   const original = button.dataset.origLabel || button.textContent || "";
   button.dataset.origLabel = original;
   button.textContent = doneText;
   button.classList.add("is-done");
-  clearTimeout(Number(button.dataset.timerId || 0));
+  window.clearTimeout(Number(button.dataset.timerId || 0));
   const id = window.setTimeout(() => {
     button.textContent = original;
     button.classList.remove("is-done");
@@ -70,12 +232,12 @@ function flashDone(button, doneText = "已复制 ✓", duration = 1600) {
   button.dataset.timerId = String(id);
 }
 
-function setupReadingProgress() {
-  const bar = document.querySelector("[data-progress-bar]");
+function setupReadingProgress(): void {
+  const bar = document.querySelector<HTMLElement>("[data-progress-bar]");
   if (!bar) return;
   let ticking = false;
 
-  const update = () => {
+  const update = (): void => {
     const doc = document.documentElement;
     const max = doc.scrollHeight - doc.clientHeight;
     const pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
@@ -96,8 +258,8 @@ function setupReadingProgress() {
   update();
 }
 
-function setupCopyActions() {
-  document.addEventListener("click", async (event) => {
+function setupCopyActions(): void {
+  document.addEventListener("click", async (event: MouseEvent) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
 
@@ -164,12 +326,12 @@ function setupCopyActions() {
   });
 }
 
-function setupTocScrollSpy() {
-  const tocLinks = [...document.querySelectorAll("[data-toc] [data-toc-link]")];
+function setupTocScrollSpy(): void {
+  const tocLinks = Array.from(document.querySelectorAll<HTMLElement>("[data-toc] [data-toc-link]"));
   if (tocLinks.length === 0) return;
 
-  const map = new Map();
-  const headings = [];
+  const map = new Map<string, HTMLElement>();
+  const headings: HTMLElement[] = [];
   for (const link of tocLinks) {
     const id = link.dataset.tocLink;
     if (!id) continue;
@@ -181,14 +343,14 @@ function setupTocScrollSpy() {
   }
   if (headings.length === 0) return;
 
-  const setActive = (id) => {
+  const setActive = (id: string): void => {
     for (const link of tocLinks) {
       link.classList.toggle("is-active", link.dataset.tocLink === id);
     }
   };
 
   let ticking = false;
-  const onScroll = () => {
+  const onScroll = (): void => {
     const offset = 110;
     let activeId = headings[0].id;
     for (const h of headings) {
@@ -218,7 +380,7 @@ function setupTocScrollSpy() {
   onScroll();
 }
 
-function setupLightbox() {
+function setupLightbox(): void {
   const dialog = document.querySelector("[data-lightbox]");
   const content = document.querySelector("[data-post-content]");
   if (!(dialog instanceof HTMLDialogElement) || !content) return;
@@ -227,7 +389,7 @@ function setupLightbox() {
   const closeBtn = dialog.querySelector("[data-lightbox-close]");
   if (!(imgEl instanceof HTMLImageElement)) return;
 
-  content.addEventListener("click", (event) => {
+  content.addEventListener("click", (event: Event) => {
     const target = event.target;
     if (!(target instanceof HTMLImageElement)) return;
     if (target.closest("a")) return;
@@ -237,22 +399,22 @@ function setupLightbox() {
   });
 
   closeBtn?.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("click", (event) => {
+  dialog.addEventListener("click", (event: MouseEvent) => {
     if (event.target === dialog) dialog.close();
   });
 }
 
-function setupDemoFullscreen() {
-  const frames = [...document.querySelectorAll("[data-demo-frame]")];
+function setupDemoFullscreen(): void {
+  const frames = Array.from(document.querySelectorAll<HTMLElement>("[data-demo-frame]"));
   if (frames.length === 0) return;
 
-  const exitPseudo = (frame) => {
+  const exitPseudo = (frame: HTMLElement): void => {
     frame.classList.remove("is-pseudo-fullscreen");
     const btn = frame.querySelector("[data-demo-fullscreen]");
     if (btn) btn.textContent = "全屏";
   };
 
-  document.addEventListener("click", async (event) => {
+  document.addEventListener("click", async (event: MouseEvent) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
     const btn = target.closest("[data-demo-fullscreen]");
@@ -290,7 +452,7 @@ function setupDemoFullscreen() {
     }
   });
 
-  document.addEventListener("keydown", (event) => {
+  document.addEventListener("keydown", (event: KeyboardEvent) => {
     if (event.key === "Escape") {
       for (const frame of frames) {
         if (frame.classList.contains("is-pseudo-fullscreen")) exitPseudo(frame);
@@ -299,15 +461,15 @@ function setupDemoFullscreen() {
   });
 }
 
-function setupListFilters() {
+function setupListFilters(): void {
   const listEl = document.querySelector("[data-post-list]");
   if (!listEl) return;
 
-  const items = [...listEl.querySelectorAll("[data-post-item]")];
+  const items = Array.from(listEl.querySelectorAll<HTMLElement>("[data-post-item]"));
   const searchInput = document.querySelector("[data-search-input]");
-  const catButtons = [...document.querySelectorAll("[data-filter-cat]")];
-  const tagButtons = [...document.querySelectorAll("[data-filter-tag]")];
-  const resetButtons = [...document.querySelectorAll("[data-filter-reset]")];
+  const catButtons = Array.from(document.querySelectorAll<HTMLElement>("[data-filter-cat]"));
+  const tagButtons = Array.from(document.querySelectorAll<HTMLElement>("[data-filter-tag]"));
+  const resetButtons = Array.from(document.querySelectorAll<HTMLElement>("[data-filter-reset]"));
   const featuredSection = document.querySelector("[data-featured-section]");
   const countEl = document.querySelector("[data-result-count]");
   const streamTitle = document.querySelector("[data-stream-title]");
@@ -322,7 +484,7 @@ function setupListFilters() {
     searchInput.value = query;
   }
 
-  const syncUrl = () => {
+  const syncUrl = (): void => {
     const next = new URLSearchParams();
     if (query.trim()) next.set("q", query.trim());
     if (activeCat) next.set("cat", activeCat);
@@ -331,7 +493,7 @@ function setupListFilters() {
     history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
   };
 
-  const applyFilters = () => {
+  const applyFilters = (): void => {
     const q = query.trim().toLowerCase();
     const isFiltering = Boolean(q || activeCat || activeTag);
     let visible = 0;
@@ -409,7 +571,7 @@ function setupListFilters() {
     });
   }
 
-  document.addEventListener("keydown", (event) => {
+  document.addEventListener("keydown", (event: KeyboardEvent) => {
     if (!(searchInput instanceof HTMLInputElement)) return;
     const isMetaK = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
     const isSlash =
@@ -430,13 +592,10 @@ function setupListFilters() {
   applyFilters();
 }
 
-const COMMENT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-let blogTurnstilePromise = null;
-
-function loadBlogTurnstile() {
+function loadBlogTurnstile(): Promise<void> {
   if (window.turnstile) return Promise.resolve();
   if (blogTurnstilePromise) return blogTurnstilePromise;
-  blogTurnstilePromise = new Promise((resolve, reject) => {
+  blogTurnstilePromise = new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
@@ -451,7 +610,7 @@ function loadBlogTurnstile() {
   return blogTurnstilePromise;
 }
 
-function formatCommentTime(iso) {
+function formatCommentTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   try {
@@ -469,18 +628,17 @@ function formatCommentTime(iso) {
   }
 }
 
-function readJsonStorage(key, fallback) {
+function readJsonStorage(key: string): unknown {
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return parsed ?? fallback;
+    if (!raw) return null;
+    return JSON.parse(raw) as unknown;
   } catch {
-    return fallback;
+    return null;
   }
 }
 
-function writeJsonStorage(key, value) {
+function writeJsonStorage(key: string, value: unknown): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -488,7 +646,28 @@ function writeJsonStorage(key, value) {
   }
 }
 
-function setupCommentsAndReactions() {
+function readLocalComments(key: string): StoredCommentItem[] {
+  const raw = readJsonStorage(key);
+  if (!Array.isArray(raw)) return [];
+  const items: StoredCommentItem[] = [];
+  for (const entry of raw) {
+    const parsed = parseStoredComment(entry);
+    if (parsed) items.push(parsed);
+  }
+  return items;
+}
+
+function readActiveReactions(key: string): ActiveReactionsMap {
+  const raw = readJsonStorage(key);
+  if (!isRecord(raw)) return {};
+  return {
+    useful: raw.useful === true,
+    hype: raw.hype === true,
+    question: raw.question === true,
+  };
+}
+
+function setupCommentsAndReactions(): void {
   const root = document.querySelector("[data-comments-root]");
   if (!(root instanceof HTMLElement)) return;
 
@@ -497,8 +676,8 @@ function setupCommentsAndReactions() {
   const sitekey = (root.dataset.turnstileSitekey || "").trim();
   if (!endpoint || !slug) return;
 
-  const tabButtons = Array.from(root.querySelectorAll("[data-comment-tab]"));
-  const panels = Array.from(root.querySelectorAll("[data-comment-panel]"));
+  const tabButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-comment-tab]"));
+  const panels = Array.from(root.querySelectorAll<HTMLElement>("[data-comment-panel]"));
   const countBadge = root.querySelector("[data-comments-count]");
   const listEl = root.querySelector("[data-comments-list]");
   const noticeEl = root.querySelector("[data-comments-notice]");
@@ -510,27 +689,27 @@ function setupCommentsAndReactions() {
   const submitLabel = root.querySelector("[data-comment-submit-label]");
   const hintEl = root.querySelector("[data-comment-hint]");
   const turnstileSlot = root.querySelector("[data-comment-turnstile]");
-  const contentCounter = root.querySelector("[data-comment-counter]");
-  const nameInput = root.querySelector("#comment-name");
-  const emailInput = root.querySelector("#comment-email");
-  const contentInput = root.querySelector("#comment-content");
-  const websiteInput = root.querySelector("#comment-website");
+  const contentCounter = root.querySelector<HTMLElement>("[data-comment-counter]");
+  const nameInput = root.querySelector<HTMLInputElement>("#comment-name");
+  const emailInput = root.querySelector<HTMLInputElement>("#comment-email");
+  const contentInput = root.querySelector<HTMLTextAreaElement>("#comment-content");
+  const websiteInput = root.querySelector<HTMLInputElement>("#comment-website");
   const giscusMount = root.querySelector("[data-giscus-mount]");
   const giscusFallback = root.querySelector("[data-giscus-fallback]");
-  const reactionButtons = Array.from(root.querySelectorAll("[data-reaction]"));
+  const reactionButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-reaction]"));
 
-  const sanitizeSingleLine = (value) =>
+  const sanitizeSingleLine = (value: string | null | undefined): string =>
     String(value ?? "").replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
 
-  const normalizeMessageText = (value) =>
+  const normalizeMessageText = (value: string | null | undefined): string =>
     String(value ?? "")
       .replace(/\r\n?/g, "\n")
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
 
-  const updateContentCounter = () => {
-    if (!(contentCounter instanceof HTMLElement) || !(contentInput instanceof HTMLTextAreaElement)) return;
+  const updateContentCounter = (): void => {
+    if (!contentCounter || !contentInput) return;
     const max = contentInput.maxLength > 0 ? contentInput.maxLength : 1000;
     const current = contentInput.value.length;
     contentCounter.textContent = `${current} / ${max}`;
@@ -542,44 +721,47 @@ function setupCommentsAndReactions() {
   const localCooldownKey = "blog_comment_cooldown_until";
   const formLoadedAt = Date.now();
 
-  let serverComments = [];
-  let localComments = Array.isArray(readJsonStorage(localCommentsKey, []))
-    ? readJsonStorage(localCommentsKey, [])
-    : [];
-  let reactionCounts = { useful: 0, hype: 0, question: 0 };
-  let activeReactions = readJsonStorage(localReactionsKey, {});
-  if (!activeReactions || typeof activeReactions !== "object") activeReactions = {};
+  let serverComments: ServerCommentThread[] = [];
+  let localComments: StoredCommentItem[] = readLocalComments(localCommentsKey);
+  let reactionCounts: ReactionCounts = { useful: 0, hype: 0, question: 0 };
+  let activeReactions: ActiveReactionsMap = readActiveReactions(localReactionsKey);
 
-  let replyParentId = null;
-  let replyToName = null;
-  let btnState = "idle";
-  let cooldownTimer = null;
-  let successTimer = null;
+  let replyParentId: string | null = null;
+  let replyToName: string | null = null;
+  let btnState: SubmitButtonState = "idle";
+  let cooldownTimer: number | null = null;
+  let successTimer: number | null = null;
   let turnstileStarted = false;
   let turnstileToken = "";
-  let turnstileWidgetId = null;
+  let turnstileWidgetId: string | null = null;
   let giscusStarted = false;
   let giscusLoaded = false;
 
-  const setNotice = (text) => {
+  const setNotice = (text: string): void => {
     if (!(noticeEl instanceof HTMLElement)) return;
     noticeEl.textContent = text;
     noticeEl.hidden = !text;
   };
 
-  const setHint = (text, isError = false) => {
+  const setHint = (text: string, isError = false): void => {
     if (!(hintEl instanceof HTMLElement)) return;
     hintEl.textContent = text;
     hintEl.hidden = !text;
     hintEl.classList.toggle("is-error", isError);
   };
 
-  const setFieldError = (field, message) => {
+  const getFieldInput = (field: CommentFieldName): HTMLInputElement | HTMLTextAreaElement | null => {
+    if (field === "name") return nameInput;
+    if (field === "email") return emailInput;
+    return contentInput;
+  };
+
+  const setFieldError = (field: CommentFieldName, message: string): void => {
     const wrapper = root.querySelector(`[data-comment-field="${field}"]`);
     const errEl = root.querySelector(`[data-comment-error="${field}"]`);
-    const input = field === "name" ? nameInput : field === "email" ? emailInput : contentInput;
+    const input = getFieldInput(field);
     wrapper?.classList.toggle("is-invalid", Boolean(message));
-    if (input instanceof HTMLElement) {
+    if (input) {
       if (message) input.setAttribute("aria-invalid", "true");
       else input.removeAttribute("aria-invalid");
     }
@@ -589,9 +771,9 @@ function setupCommentsAndReactions() {
     }
   };
 
-  const validateField = (field) => {
-    const el = field === "name" ? nameInput : field === "email" ? emailInput : contentInput;
-    const raw = el && "value" in el ? String(el.value) : "";
+  const validateField = (field: CommentFieldName): string => {
+    const input = getFieldInput(field);
+    const raw = input ? input.value : "";
     if (field === "name") {
       const val = sanitizeSingleLine(raw);
       if (!val) return "请填写称呼";
@@ -611,7 +793,7 @@ function setupCommentsAndReactions() {
     return "";
   };
 
-  const setButtonState = (state, text) => {
+  const setButtonState = (state: SubmitButtonState, text: string): void => {
     btnState = state;
     if (!(submitBtn instanceof HTMLButtonElement)) return;
     submitBtn.dataset.state = state;
@@ -620,23 +802,27 @@ function setupCommentsAndReactions() {
     else submitBtn.textContent = text;
   };
 
-  const triggerShake = () => {
+  const triggerShake = (): void => {
     if (!(submitBtn instanceof HTMLButtonElement)) return;
     submitBtn.classList.remove("is-shaking");
     void submitBtn.offsetWidth;
     submitBtn.classList.add("is-shaking");
   };
 
-  const startCooldown = (untilMs) => {
+  const startCooldown = (untilMs: number): void => {
     if (cooldownTimer !== null) window.clearInterval(cooldownTimer);
-    const tick = () => {
+    const tick = (): boolean => {
       const remaining = Math.ceil((untilMs - Date.now()) / 1000);
       if (remaining <= 0) {
         if (cooldownTimer !== null) {
           window.clearInterval(cooldownTimer);
           cooldownTimer = null;
         }
-        try { localStorage.removeItem(localCooldownKey); } catch { /* ignore */ }
+        try {
+          localStorage.removeItem(localCooldownKey);
+        } catch {
+          // ignore
+        }
         setButtonState("idle", "发送评论");
         return false;
       }
@@ -648,32 +834,33 @@ function setupCommentsAndReactions() {
     }
   };
 
-  const savedCooldown = Number(readJsonStorage(localCooldownKey, 0));
+  const savedCooldown = Number(readJsonStorage(localCooldownKey) ?? 0);
   if (Number.isFinite(savedCooldown) && savedCooldown > Date.now()) {
     startCooldown(savedCooldown);
   }
 
-  const updateReactionsUI = () => {
+  const updateReactionsUI = (): void => {
     reactionButtons.forEach((btn) => {
-      const key = btn.getAttribute("data-reaction") || "";
-      const active = Boolean(activeReactions[key]);
+      const rawKey = btn.dataset.reaction || "";
+      if (!isReactionKey(rawKey)) return;
+      const active = Boolean(activeReactions[rawKey]);
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
-      const countEl = btn.querySelector(`[data-reaction-count="${key}"]`);
-      if (countEl) countEl.textContent = String(Math.max(0, Number(reactionCounts[key] || 0)));
+      const countEl = btn.querySelector(`[data-reaction-count="${rawKey}"]`);
+      if (countEl) countEl.textContent = String(Math.max(0, reactionCounts[rawKey]));
     });
   };
 
   reactionButtons.forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const key = btn.getAttribute("data-reaction") || "";
-      if (!key) return;
-      const wasActive = Boolean(activeReactions[key]);
+      const rawKey = btn.dataset.reaction || "";
+      if (!isReactionKey(rawKey)) return;
+      const wasActive = Boolean(activeReactions[rawKey]);
       const delta = wasActive ? -1 : 1;
 
       // 乐观更新
-      activeReactions[key] = !wasActive;
-      reactionCounts[key] = Math.max(0, Number(reactionCounts[key] || 0) + delta);
+      activeReactions[rawKey] = !wasActive;
+      reactionCounts[rawKey] = Math.max(0, reactionCounts[rawKey] + delta);
       writeJsonStorage(localReactionsKey, activeReactions);
       updateReactionsUI();
 
@@ -681,36 +868,33 @@ function setupCommentsAndReactions() {
         const res = await fetch(`${endpoint}/api/reactions`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ slug, emoji: key, delta }),
+          body: JSON.stringify({ slug, emoji: rawKey, delta }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (data && data.reactions) {
-          reactionCounts = {
-            useful: Number(data.reactions.useful || 0),
-            hype: Number(data.reactions.hype || 0),
-            question: Number(data.reactions.question || 0),
-          };
+        const data = (await res.json()) as ReactionApiResponse;
+        const parsed = parseReactionCounts(data.reactions);
+        if (parsed) {
+          reactionCounts = parsed;
           updateReactionsUI();
         }
       } catch {
         // 回滚
-        activeReactions[key] = wasActive;
-        reactionCounts[key] = Math.max(0, Number(reactionCounts[key] || 0) - delta);
+        activeReactions[rawKey] = wasActive;
+        reactionCounts[rawKey] = Math.max(0, reactionCounts[rawKey] - delta);
         writeJsonStorage(localReactionsKey, activeReactions);
         updateReactionsUI();
       }
     });
   });
 
-  const setReplyTarget = (parentId, targetName) => {
+  const setReplyTarget = (parentId: string | null, targetName: string | null): void => {
     replyParentId = parentId;
     replyToName = targetName;
     if (replyBanner instanceof HTMLElement && replyTargetEl) {
       if (parentId && targetName) {
         replyTargetEl.textContent = `@${targetName}`;
         replyBanner.hidden = false;
-        if (contentInput instanceof HTMLTextAreaElement) {
+        if (contentInput) {
           contentInput.placeholder = `回复 @${targetName}…`;
           contentInput.focus();
           contentInput.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -718,7 +902,7 @@ function setupCommentsAndReactions() {
       } else {
         replyBanner.hidden = true;
         replyTargetEl.textContent = "";
-        if (contentInput instanceof HTMLTextAreaElement) {
+        if (contentInput) {
           contentInput.placeholder = "写下想法、问题或建议…";
         }
       }
@@ -727,17 +911,15 @@ function setupCommentsAndReactions() {
 
   replyCancelBtn?.addEventListener("click", () => setReplyTarget(null, null));
 
-  const mergeComments = () => {
+  const mergeComments = (): { threads: ServerCommentThread[]; totalCount: number } => {
     // 若服务端已返回（通过审核），自动移除本地副本防重复
-    const serverIds = new Set();
-    const threads = serverComments.map((rootItem) => {
+    const serverIds = new Set<string>();
+    const threads: ServerCommentThread[] = serverComments.map((rootItem) => {
       serverIds.add(rootItem.id);
-      const replies = Array.isArray(rootItem.replies)
-        ? rootItem.replies.map((r) => {
-            serverIds.add(r.id);
-            return { ...r };
-          })
-        : [];
+      const replies = rootItem.replies.map((r) => {
+        serverIds.add(r.id);
+        return { ...r };
+      });
       return {
         id: rootItem.id,
         floor: rootItem.floor,
@@ -748,19 +930,19 @@ function setupCommentsAndReactions() {
       };
     });
 
-    const filteredLocal = localComments.filter((item) => item && item.id && !serverIds.has(item.id));
+    const filteredLocal = localComments.filter((item) => !serverIds.has(item.id));
     if (filteredLocal.length !== localComments.length) {
       localComments = filteredLocal;
       writeJsonStorage(localCommentsKey, localComments);
     }
 
-    const threadMap = new Map(threads.map((t) => [t.id, t]));
+    const threadMap = new Map<string, ServerCommentThread>(threads.map((t) => [t.id, t]));
     let totalCount = threads.reduce((sum, t) => sum + 1 + t.replies.length, 0);
 
     // 先挂主楼（续算楼层号），再挂回复
     for (const item of filteredLocal) {
       if (item.parentId) continue;
-      const node = {
+      const node: ServerCommentThread = {
         id: item.id,
         floor: threads.length + 1,
         name: item.name,
@@ -803,7 +985,7 @@ function setupCommentsAndReactions() {
     return { threads, totalCount };
   };
 
-  const buildCommentHeader = (opts) => {
+  const buildCommentHeader = (opts: CommentHeaderOptions): HTMLDivElement => {
     const head = document.createElement("div");
     head.className = "comment-head";
 
@@ -842,7 +1024,7 @@ function setupCommentsAndReactions() {
     return head;
   };
 
-  const renderComments = () => {
+  const renderComments = (): void => {
     if (!(listEl instanceof HTMLElement)) return;
     const { threads, totalCount } = mergeComments();
 
@@ -866,12 +1048,14 @@ function setupCommentsAndReactions() {
       card.className = "comment-thread";
       card.id = `comment-${thread.id}`;
 
-      card.appendChild(buildCommentHeader({
-        name: thread.name,
-        floor: thread.floor,
-        createdAt: thread.createdAt,
-        rootId: thread.id,
-      }));
+      card.appendChild(
+        buildCommentHeader({
+          name: thread.name,
+          floor: thread.floor,
+          createdAt: thread.createdAt,
+          rootId: thread.id,
+        })
+      );
 
       const body = document.createElement("p");
       body.className = "comment-body";
@@ -885,12 +1069,14 @@ function setupCommentsAndReactions() {
           const item = document.createElement("div");
           item.className = "comment-reply-item";
           item.id = `comment-${reply.id}`;
-          item.appendChild(buildCommentHeader({
-            name: reply.name,
-            replyToName: reply.replyToName,
-            createdAt: reply.createdAt,
-            rootId: thread.id,
-          }));
+          item.appendChild(
+            buildCommentHeader({
+              name: reply.name,
+              replyToName: reply.replyToName,
+              createdAt: reply.createdAt,
+              rootId: thread.id,
+            })
+          );
           const rBody = document.createElement("p");
           rBody.className = "comment-body";
           rBody.textContent = reply.content;
@@ -906,20 +1092,20 @@ function setupCommentsAndReactions() {
   };
 
   // Giscus：仅在切换到「GitHub 讨论」Tab 时懒加载
-  const showGiscusFallback = () => {
+  const showGiscusFallback = (): void => {
     if (!giscusLoaded && giscusFallback instanceof HTMLElement) {
       giscusFallback.hidden = false;
     }
   };
 
-  window.addEventListener("message", (event) => {
-    if (event.origin === "https://giscus.app" && event.data && typeof event.data === "object" && "giscus" in event.data) {
+  window.addEventListener("message", (event: MessageEvent<unknown>) => {
+    if (event.origin === "https://giscus.app" && isRecord(event.data) && "giscus" in event.data) {
       giscusLoaded = true;
       if (giscusFallback instanceof HTMLElement) giscusFallback.hidden = true;
     }
   });
 
-  const loadGiscus = () => {
+  const loadGiscus = (): void => {
     if (giscusStarted || !(giscusMount instanceof HTMLElement)) return;
     giscusStarted = true;
 
@@ -945,14 +1131,14 @@ function setupCommentsAndReactions() {
     window.setTimeout(showGiscusFallback, 8000);
   };
 
-  const activateTab = (tabName) => {
+  const activateTab = (tabName: CommentTab): void => {
     tabButtons.forEach((btn) => {
-      const active = btn.getAttribute("data-comment-tab") === tabName;
+      const active = btn.dataset.commentTab === tabName;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
     panels.forEach((panel) => {
-      const active = panel.getAttribute("data-comment-panel") === tabName;
+      const active = panel.dataset.commentPanel === tabName;
       panel.hidden = !active;
     });
     if (tabName === "github") loadGiscus();
@@ -960,13 +1146,13 @@ function setupCommentsAndReactions() {
 
   tabButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
-      const target = btn.getAttribute("data-comment-tab");
+      const target = btn.dataset.commentTab;
       if (target === "guest" || target === "github") activateTab(target);
     });
   });
 
   // 懒加载 Turnstile 与服务端评论
-  const loadTurnstileIfNeeded = () => {
+  const loadTurnstileIfNeeded = (): void => {
     if (turnstileStarted || !sitekey || !(turnstileSlot instanceof HTMLElement)) return;
     turnstileStarted = true;
     turnstileSlot.hidden = false;
@@ -976,14 +1162,18 @@ function setupCommentsAndReactions() {
         turnstileWidgetId = window.turnstile.render(turnstileSlot, {
           sitekey,
           theme: getCurrentTheme() === "light" ? "light" : "dark",
-          callback: (token) => {
+          callback: (token: string) => {
             turnstileToken = token;
             if (hintEl && hintEl.textContent && hintEl.textContent.includes("人机验证")) {
               setHint("", false);
             }
           },
-          "expired-callback": () => { turnstileToken = ""; },
-          "error-callback": () => { turnstileToken = ""; },
+          "expired-callback": () => {
+            turnstileToken = "";
+          },
+          "error-callback": () => {
+            turnstileToken = "";
+          },
         });
       })
       .catch(() => {
@@ -991,22 +1181,17 @@ function setupCommentsAndReactions() {
       });
   };
 
-  const fetchComments = async () => {
+  const fetchComments = async (): Promise<void> => {
     try {
       const res = await fetch(`${endpoint}/api/comments?slug=${encodeURIComponent(slug)}`, {
         headers: { Accept: "application/json" },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (Array.isArray(data.comments)) {
-        serverComments = data.comments;
-      }
-      if (data.reactions) {
-        reactionCounts = {
-          useful: Number(data.reactions.useful || 0),
-          hype: Number(data.reactions.hype || 0),
-          question: Number(data.reactions.question || 0),
-        };
+      const data = (await res.json()) as CommentsApiResponse;
+      serverComments = parseServerThreads(data.comments);
+      const parsedReactions = parseReactionCounts(data.reactions);
+      if (parsedReactions) {
+        reactionCounts = parsedReactions;
       }
       setNotice("");
       updateReactionsUI();
@@ -1027,7 +1212,7 @@ function setupCommentsAndReactions() {
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           observer.disconnect();
-          fetchComments();
+          void fetchComments();
           loadTurnstileIfNeeded();
         }
       },
@@ -1035,16 +1220,17 @@ function setupCommentsAndReactions() {
     );
     observer.observe(root);
   } else {
-    fetchComments();
+    void fetchComments();
     loadTurnstileIfNeeded();
   }
 
   updateContentCounter();
 
   // 提交报错后重新输入修正即时清除红框（仅在点击发送时校验）
-  ["name", "email", "content"].forEach((field) => {
-    const input = field === "name" ? nameInput : field === "email" ? emailInput : contentInput;
-    if (!(input instanceof HTMLElement)) return;
+  const fields: CommentFieldName[] = ["name", "email", "content"];
+  fields.forEach((field) => {
+    const input = getFieldInput(field);
+    if (!input) return;
     input.addEventListener("input", () => {
       if (field === "content") updateContentCounter();
       const wrapper = root.querySelector(`[data-comment-field="${field}"]`);
@@ -1054,13 +1240,13 @@ function setupCommentsAndReactions() {
     });
   });
 
-  submitBtn?.addEventListener("animationend", (ev) => {
-    if (ev.animationName === "comment-shake") {
+  submitBtn?.addEventListener("animationend", (ev: Event) => {
+    if (ev instanceof AnimationEvent && ev.animationName === "comment-shake") {
       submitBtn.classList.remove("is-shaking");
     }
   });
 
-  form?.addEventListener("submit", async (ev) => {
+  form?.addEventListener("submit", async (ev: Event) => {
     ev.preventDefault();
     if (btnState !== "idle") return;
 
@@ -1086,16 +1272,21 @@ function setupCommentsAndReactions() {
       return;
     }
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       slug,
-      name: nameInput && "value" in nameInput ? sanitizeSingleLine(nameInput.value) : "",
-      email: emailInput && "value" in emailInput ? sanitizeSingleLine(emailInput.value) : "",
-      content: contentInput && "value" in contentInput ? normalizeMessageText(contentInput.value) : "",
-      website: websiteInput && "value" in websiteInput ? String(websiteInput.value).trim() : "",
+      name: nameInput ? sanitizeSingleLine(nameInput.value) : "",
+      email: emailInput ? sanitizeSingleLine(emailInput.value) : "",
+      content: contentInput ? normalizeMessageText(contentInput.value) : "",
+      website: websiteInput ? websiteInput.value.trim() : "",
       elapsedMs: Date.now() - formLoadedAt,
-      ...(replyParentId ? { parentId: replyParentId, replyToName: sanitizeSingleLine(replyToName).slice(0, 40) } : {}),
-      ...(sitekey ? { turnstileToken } : {}),
     };
+    if (replyParentId) {
+      payload.parentId = replyParentId;
+      payload.replyToName = sanitizeSingleLine(replyToName).slice(0, 40);
+    }
+    if (sitekey) {
+      payload.turnstileToken = turnstileToken;
+    }
 
     setHint("", false);
     setButtonState("sending", "发送中");
@@ -1107,29 +1298,44 @@ function setupCommentsAndReactions() {
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json().catch(() => ({}));
+      let data: PostCommentApiResponse = {};
+      try {
+        const rawJson = (await res.json()) as unknown;
+        if (isRecord(rawJson)) data = rawJson;
+      } catch {
+        data = {};
+      }
+
       if (!res.ok) {
         if (res.status === 429) {
-          const seconds = Math.min(Math.max(Number(data.retryAfter || 30), 1), 3600);
+          const rawRetry = typeof data.retryAfter === "number" ? data.retryAfter : 30;
+          const seconds = Math.min(Math.max(Math.ceil(rawRetry), 1), 3600);
           const untilMs = Date.now() + seconds * 1000;
           writeJsonStorage(localCooldownKey, untilMs);
-          setHint(data.error || `发送过于频繁，请 ${seconds} 秒后再试。`, true);
+          const errMsg = typeof data.error === "string" && data.error
+            ? data.error
+            : `发送过于频繁，请 ${seconds} 秒后再试。`;
+          setHint(errMsg, true);
           triggerShake();
           startCooldown(untilMs);
           transitionedToCooldown = true;
           return;
         }
-        throw new Error(typeof data.error === "string" ? data.error : `HTTP ${res.status}`);
+        const errText = typeof data.error === "string" && data.error
+          ? data.error
+          : `HTTP ${res.status}`;
+        throw new Error(errText);
       }
 
-      if (data && data.comment && data.comment.id) {
-        localComments.push(data.comment);
+      const savedComment = parseStoredComment(data.comment);
+      if (savedComment) {
+        localComments.push(savedComment);
         writeJsonStorage(localCommentsKey, localComments);
         renderComments();
       }
 
       // 保留称呼与邮箱便于下次留言，仅清空正文与回复目标
-      if (contentInput && "value" in contentInput) contentInput.value = "";
+      if (contentInput) contentInput.value = "";
       updateContentCounter();
       setReplyTarget(null, null);
       setFieldError("name", "");
@@ -1147,9 +1353,10 @@ function setupCommentsAndReactions() {
         startCooldown(untilMs);
       }, 2000);
     } catch (err) {
-      const msg = err instanceof Error && err.message && !err.message.startsWith("HTTP ")
-        ? `发送失败（${err.message}），内容已保留。`
-        : "发送失败，内容已保留，请稍后重试。";
+      const msg =
+        err instanceof Error && err.message && !err.message.startsWith("HTTP ")
+          ? `发送失败（${err.message}），内容已保留。`
+          : "发送失败，内容已保留，请稍后重试。";
       setHint(msg, true);
       triggerShake();
     } finally {
@@ -1172,3 +1379,5 @@ setupLightbox();
 setupDemoFullscreen();
 setupListFilters();
 setupCommentsAndReactions();
+
+export {};

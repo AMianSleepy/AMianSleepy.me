@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmitOnError": true,
+    "rootDir": "templates",
+    "outDir": "../_site/blog",
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["templates/**/*.ts"]
+}

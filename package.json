@@ -13,7 +13,8 @@
   "scripts": {
     "build": "tsc -p site/tsconfig.json",
     "watch": "tsc -p site/tsconfig.json -w",
-    "blog:check": "tsc -p blog/tsconfig.json",
+    "blog:check": "tsc -p blog/tsconfig.json && tsc -p blog/tsconfig.client.json --noEmit",
+    "typecheck": "tsc -p site/tsconfig.json --noEmit && tsc -p blog/tsconfig.json && tsc -p blog/tsconfig.client.json --noEmit && tsc -p backend/contact-worker/tsconfig.json",
     "blog:build": "node blog/scripts/build.ts",
     "blog:preview": "node blog/scripts/preview.ts"
   }

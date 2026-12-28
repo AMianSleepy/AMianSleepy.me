@@ -16,7 +16,8 @@ blog/
 │   ├── build.ts
 │   ├── preview.ts
 │   └── issue-to-post.ts
-├── tsconfig.json # 博客脚本严格类型检查配置（noEmit）
+├── tsconfig.json        # 博客脚本严格类型检查配置（noEmit）
+├── tsconfig.client.json # 博客前端 blog.ts 编译配置（构建输出至 _site/blog/）
 └── README.md
 ```
 
@@ -91,7 +92,8 @@ series: 系列名       # 可选
 ## 本地命令
 
 ```bash
-npm run blog:check    # TypeScript 类型检查（tsc -p blog/tsconfig.json）
-npm run blog:build    # 构建整站到 _site/
+npm run typecheck     # 全仓 tsc --noEmit 检查（site / blog 脚本 / blog 前端 / contact-worker）
+npm run blog:check    # 博客脚本与前端 TypeScript 类型检查
+npm run blog:build    # 构建整站并编译 blog.ts → _site/blog/blog.js
 npm run blog:preview  # 启动本地静态预览服务（默认 http://127.0.0.1:4173）
 ```

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -402,9 +403,13 @@ async function main(): Promise<void> {
   if (fs.existsSync(cssSrc)) {
     fs.copyFileSync(cssSrc, path.join(BLOG_OUT_DIR, "blog.css"));
   }
-  const jsSrc = path.join(TEMPLATES_DIR, "blog.js");
-  if (fs.existsSync(jsSrc)) {
-    fs.copyFileSync(jsSrc, path.join(BLOG_OUT_DIR, "blog.js"));
+  const clientTsconfig = path.join(BLOG_SRC_DIR, "tsconfig.client.json");
+  const tscBin = path.join(ROOT_DIR, "node_modules", "typescript", "bin", "tsc");
+  if (fs.existsSync(clientTsconfig)) {
+    execFileSync(process.execPath, [tscBin, "-p", clientTsconfig, "--outDir", BLOG_OUT_DIR], {
+      cwd: ROOT_DIR,
+      stdio: "inherit",
+    });
   }
 
   fs.writeFileSync(
