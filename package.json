@@ -4,6 +4,7 @@
   "type": "module",
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/three": "^0.170.0",
     "gray-matter": "^4.0.3",
     "highlight.js": "^11.13.0",
     "marked": "^18.4.4",
@@ -14,7 +15,7 @@
     "build": "tsc -p site/tsconfig.json",
     "watch": "tsc -p site/tsconfig.json -w",
     "blog:check": "tsc -p blog/tsconfig.json && tsc -p blog/tsconfig.client.json --noEmit",
-    "typecheck": "tsc -p site/tsconfig.json --noEmit && tsc -p blog/tsconfig.json && tsc -p blog/tsconfig.client.json --noEmit && tsc -p backend/contact-worker/tsconfig.json",
+    "typecheck": "tsc -p site/tsconfig.json --noEmit && tsc -p site/christmas/tsconfig.json --noEmit && tsc -p blog/tsconfig.json && tsc -p blog/tsconfig.client.json --noEmit && tsc -p backend/contact-worker/tsconfig.json",
     "blog:build": "node blog/scripts/build.ts",
     "blog:preview": "node blog/scripts/preview.ts"
   }

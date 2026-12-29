@@ -67,6 +67,94 @@ const BLOG_DATA_OUT_DIR = path.join(BLOG_OUT_DIR, "data");
 const BLOG_RAW_OUT_DIR = path.join(BLOG_OUT_DIR, "raw");
 
 const SITE_EXCLUDES = new Set(["tsconfig.json"]);
+const CHRISTMAS_MODULES = [
+  "audio.js",
+  "fireworks.js",
+  "gesture.js",
+  "scene-builders.js",
+  "app.js",
+];
+const CHRISTMAS_HASH_FILES = [
+  ...CHRISTMAS_MODULES,
+  "style.css",
+  "vendor/three-bundle.js",
+];
+const CHRISTMAS_SPECIFIERS = new Set([
+  "./vendor/three-bundle.js",
+  ...CHRISTMAS_MODULES.map((file) => `./${file}`),
+]);
+const CHRISTMAS_HTML_ASSETS = new Set([...CHRISTMAS_SPECIFIERS, "./style.css"]);
+
+function collectChristmasSourceExcludes(siteSrcDir: string): Set<string> {
+  const excludes = new Set<string>(["assets/ts", "christmas/tsconfig.json"]);
+  const christmasDir = path.join(siteSrcDir, "christmas");
+  if (!fs.existsSync(christmasDir)) return excludes;
+
+  const walk = (currDir: string): void => {
+    for (const entry of fs.readdirSync(currDir, { withFileTypes: true })) {
+      const fullPath = path.join(currDir, entry.name);
+      const relFromSite = toPosix(path.relative(siteSrcDir, fullPath));
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile()) {
+        const isTopLevelTs = currDir === christmasDir && entry.name.endsWith(".ts");
+        const isDeclTs = entry.name.endsWith(".d.ts");
+        if (isTopLevelTs || isDeclTs || relFromSite === "christmas/tsconfig.json") {
+          excludes.add(relFromSite);
+        }
+      }
+    }
+  };
+
+  walk(christmasDir);
+  return excludes;
+}
+
+function computeChristmasBundleHash(christmasOutDir: string): string {
+  const hasher = crypto.createHash("sha256");
+  for (const relPath of CHRISTMAS_HASH_FILES) {
+    const absPath = path.join(christmasOutDir, relPath);
+    if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) {
+      throw new Error(`Missing christmas asset for cache-bust hash: ${relPath}`);
+    }
+    hasher.update(relPath);
+    hasher.update("\0");
+    hasher.update(fs.readFileSync(absPath));
+    hasher.update("\0");
+  }
+  return hasher.digest("hex").slice(0, 10);
+}
+
+function rewriteChristmasModuleSpecifiers(code: string, version: string): string {
+  return code
+    .replace(
+      /(\b(?:import|export)\b[^;'"]*?\bfrom\s*)(["'])(\.\.?\/[^"'?#]+(?:\?[^"'#]*)?)\2/g,
+      (full, prefix: string, quote: string, spec: string) => {
+        const baseSpec = spec.split("?")[0];
+        if (!CHRISTMAS_SPECIFIERS.has(baseSpec)) return full;
+        return `${prefix}${quote}${baseSpec}?v=${version}${quote}`;
+      }
+    )
+    .replace(
+      /(\bimport\s*)(["'])(\.\.?\/[^"'?#]+(?:\?[^"'#]*)?)\2/g,
+      (full, prefix: string, quote: string, spec: string) => {
+        const baseSpec = spec.split("?")[0];
+        if (!CHRISTMAS_SPECIFIERS.has(baseSpec)) return full;
+        return `${prefix}${quote}${baseSpec}?v=${version}${quote}`;
+      }
+    );
+}
+
+function rewriteChristmasHtmlAssets(html: string, version: string): string {
+  return html.replace(
+    /(\b(?:href|src)=)(["'])(\.\.?\/[^"'?#]+(?:\?[^"'#]*)?)\2/gi,
+    (full, prefix: string, quote: string, urlPath: string) => {
+      const basePath = urlPath.split("?")[0];
+      if (!CHRISTMAS_HTML_ASSETS.has(basePath)) return full;
+      return `${prefix}${quote}${basePath}?v=${version}${quote}`;
+    }
+  );
+}
 
 const RESERVED_ASSET_DIRS = new Set([
   "images",
@@ -239,7 +327,7 @@ async function main(): Promise<void> {
   ensureDir(OUT_DIR);
   copyDirectoryFiltered(SITE_SRC_DIR, OUT_DIR, {
     excludeNames: SITE_EXCLUDES,
-    excludeRelative: new Set(["assets/ts"]),
+    excludeRelative: collectChristmasSourceExcludes(SITE_SRC_DIR),
   });
   const cnameSrc = path.join(ROOT_DIR, "CNAME");
   if (fs.existsSync(cnameSrc)) {
@@ -410,6 +498,40 @@ async function main(): Promise<void> {
       cwd: ROOT_DIR,
       stdio: "inherit",
     });
+  }
+
+  const christmasOutDir = path.join(OUT_DIR, "christmas");
+  const christmasTsconfig = path.join(SITE_SRC_DIR, "christmas", "tsconfig.json");
+  if (fs.existsSync(christmasTsconfig)) {
+    execFileSync(
+      process.execPath,
+      [tscBin, "-p", christmasTsconfig, "--outDir", christmasOutDir],
+      {
+        cwd: ROOT_DIR,
+        stdio: "inherit",
+      }
+    );
+
+    const christmasHash = computeChristmasBundleHash(christmasOutDir);
+    for (const entry of fs.readdirSync(christmasOutDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
+      const jsPath = path.join(christmasOutDir, entry.name);
+      const rawJs = fs.readFileSync(jsPath, "utf8");
+      const nextJs = rewriteChristmasModuleSpecifiers(rawJs, christmasHash);
+      if (nextJs !== rawJs) {
+        fs.writeFileSync(jsPath, nextJs, "utf8");
+      }
+    }
+
+    const christmasIndexPath = path.join(christmasOutDir, "index.html");
+    if (fs.existsSync(christmasIndexPath)) {
+      const rawChristmasHtml = fs.readFileSync(christmasIndexPath, "utf8");
+      fs.writeFileSync(
+        christmasIndexPath,
+        rewriteChristmasHtmlAssets(rawChristmasHtml, christmasHash),
+        "utf8"
+      );
+    }
   }
 
   fs.writeFileSync(

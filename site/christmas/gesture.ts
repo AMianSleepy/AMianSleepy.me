@@ -1,7 +1,71 @@
 // Air Gesture Controller using MediaPipe HandLandmarker (lazy-loaded on demand)
 // Pure headless camera input: emits optional skeleton landmarks to the dark gesture pane.
 
-function dist2D(a, b) {
+import type {
+  HandLandmarker,
+  HandLandmarkerDelegate,
+  MediaPipeVisionModule,
+  NormalizedLandmark,
+  WasmFileset
+} from './vendor/mediapipe/vision_bundle.js';
+
+export type { NormalizedLandmark };
+
+export type GestureKind = 'none' | 'open' | 'fist' | 'victory' | 'pinch' | 'move';
+export type GestureStatusState = 'off' | 'loading' | 'ready' | 'active' | 'error';
+export type GestureLandmarkState = GestureKind | 'off';
+
+export type GestureErrorCode =
+  | 'INSECURE_CONTEXT'
+  | 'UNSUPPORTED_CAMERA'
+  | 'CAMERA_TIMEOUT'
+  | 'GESTURE_ABORTED'
+  | 'MODEL_TIMEOUT'
+  | 'MODEL_LOAD_FAILED'
+  | 'GESTURE_START_FAILED';
+
+export interface GestureError extends Error {
+  code: string;
+}
+
+export interface AirGestureCallbacks {
+  onStatus?: (state: GestureStatusState, text: string) => void;
+  onLandmarks?: (landmarks: NormalizedLandmark[] | null, gestureName: GestureLandmarkState) => void;
+  onOrbit?: (dTheta: number, dPhi: number) => void;
+  onZoom?: (scaleFactor: number) => void;
+  onGatherChange?: (nextTarget: number, pulse: boolean) => void;
+  onFirework?: () => void;
+}
+
+interface FetchAssetOptions {
+  fallbackBytes?: number;
+  signal?: AbortSignal;
+  onProgress?: (loaded: number, total: number) => void;
+  cache?: Cache | null;
+}
+
+interface ProgressEntry {
+  loaded: number;
+  total: number;
+}
+
+interface ErrorLike {
+  code?: string;
+  name?: string;
+  message?: string;
+}
+
+function asErrorLike(value: unknown): ErrorLike {
+  if (typeof value !== 'object' || value === null) return {};
+  const record = value as { code?: unknown; name?: unknown; message?: unknown };
+  return {
+    code: typeof record.code === 'string' ? record.code : undefined,
+    name: typeof record.name === 'string' ? record.name : undefined,
+    message: typeof record.message === 'string' ? record.message : undefined
+  };
+}
+
+function dist2D(a: NormalizedLandmark, b: NormalizedLandmark): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
@@ -16,7 +80,7 @@ const VICTORY_DEBOUNCE_MS = 180;
 const GESTURE_CACHE_NAME = 'christmas-gesture-v1';
 
 const MEDIAPIPE_WASM_DIR = './vendor/mediapipe/wasm';
-const MEDIAPIPE_BUNDLE_URL = './vendor/mediapipe/vision_bundle.mjs';
+const MEDIAPIPE_BUNDLE_URL: string = './vendor/mediapipe/vision_bundle.mjs';
 const MEDIAPIPE_WASM_JS_URL = './vendor/mediapipe/wasm/vision_wasm_internal.js';
 const MEDIAPIPE_WASM_BIN_URL = './vendor/mediapipe/wasm/vision_wasm_internal.wasm';
 const MEDIAPIPE_TASK_URL = './vendor/mediapipe/hand_landmarker.task';
@@ -27,27 +91,33 @@ const EXPECTED_ASSET_BYTES = {
   task: 7819105
 };
 
-function createGestureError(code, message) {
-  const error = new Error(message);
+function createGestureError(code: string, message: string): GestureError {
+  const error = new Error(message) as GestureError;
   error.code = code;
   return error;
 }
 
-function stopMediaStream(stream) {
+function stopMediaStream(stream: MediaStream | null | undefined): void {
   if (stream && typeof stream.getTracks === 'function') {
     stream.getTracks().forEach((track) => track.stop());
   }
 }
 
-function closeLandmarker(landmarker) {
+function closeLandmarker(landmarker: HandLandmarker | null | undefined): void {
   if (landmarker && typeof landmarker.close === 'function') {
     landmarker.close();
   }
 }
 
-function withTimeout(operation, timeoutMs, code, message, onLateValue) {
+function withTimeout<T>(
+  operation: () => T | PromiseLike<T>,
+  timeoutMs: number,
+  code: GestureErrorCode,
+  message: string,
+  onLateValue?: (value: T) => void
+): Promise<T> {
   let timedOut = false;
-  let timeoutId;
+  let timeoutId: number | undefined;
   const operationPromise = Promise.resolve().then(operation);
 
   operationPromise.then(
@@ -57,7 +127,7 @@ function withTimeout(operation, timeoutMs, code, message, onLateValue) {
     () => {}
   );
 
-  const timeoutPromise = new Promise((resolve, reject) => {
+  const timeoutPromise = new Promise<T>((_resolve, reject) => {
     timeoutId = window.setTimeout(() => {
       timedOut = true;
       reject(createGestureError(code, message));
@@ -65,11 +135,11 @@ function withTimeout(operation, timeoutMs, code, message, onLateValue) {
   });
 
   return Promise.race([operationPromise, timeoutPromise]).finally(() => {
-    window.clearTimeout(timeoutId);
+    if (timeoutId !== undefined) window.clearTimeout(timeoutId);
   });
 }
 
-async function openGestureCacheSafe() {
+async function openGestureCacheSafe(): Promise<Cache | null> {
   try {
     if (typeof window !== 'undefined' && 'caches' in window && window.caches) {
       return await window.caches.open(GESTURE_CACHE_NAME);
@@ -80,7 +150,10 @@ async function openGestureCacheSafe() {
   return null;
 }
 
-async function fetchAssetWithProgress(url, { fallbackBytes, signal, onProgress, cache } = {}) {
+async function fetchAssetWithProgress(
+  url: string,
+  { fallbackBytes, signal, onProgress, cache }: FetchAssetOptions = {}
+): Promise<ArrayBuffer> {
   if (signal && signal.aborted) {
     throw createGestureError('GESTURE_ABORTED', '已取消加载');
   }
@@ -148,7 +221,7 @@ async function fetchAssetWithProgress(url, { fallbackBytes, signal, onProgress, 
     }
 
     const reader = response.body.getReader();
-    const chunks = [];
+    const chunks: Uint8Array[] = [];
     let received = 0;
 
     while (true) {
@@ -185,8 +258,9 @@ async function fetchAssetWithProgress(url, { fallbackBytes, signal, onProgress, 
     if (timedOutReason === 'STALL' || timedOutReason === 'MAX') {
       throw createGestureError('MODEL_TIMEOUT', '手势模型下载超时，请检查网络后重试');
     }
-    if (err && err.code) throw err;
-    throw createGestureError('MODEL_LOAD_FAILED', (err && err.message) || '模型下载失败');
+    const info = asErrorLike(err);
+    if (info.code) throw err;
+    throw createGestureError('MODEL_LOAD_FAILED', info.message || '模型下载失败');
   } finally {
     if (stallTimer) window.clearTimeout(stallTimer);
     if (maxTimer) window.clearTimeout(maxTimer);
@@ -194,7 +268,7 @@ async function fetchAssetWithProgress(url, { fallbackBytes, signal, onProgress, 
   }
 }
 
-export function getGestureEnvironmentError() {
+export function getGestureEnvironmentError(): GestureError | null {
   if (!window.isSecureContext) {
     return createGestureError(
       'INSECURE_CONTEXT',
@@ -210,8 +284,8 @@ export function getGestureEnvironmentError() {
   return null;
 }
 
-function getGestureErrorMessage(error) {
-  const reason = error || {};
+function getGestureErrorMessage(error: unknown): string {
+  const reason = asErrorLike(error);
   if (reason.code === 'UNSUPPORTED_CAMERA') {
     return '当前浏览器不支持摄像头手势，请用 Chrome 打开本页';
   }
@@ -243,7 +317,34 @@ function getGestureErrorMessage(error) {
 }
 
 export class AirGestureController {
-  constructor(callbacks) {
+  private readonly callbacks: AirGestureCallbacks;
+  active: boolean;
+  loading: boolean;
+  private landmarker: HandLandmarker | null;
+  private stream: MediaStream | null;
+  private video: HTMLVideoElement | null;
+  private rafId: number;
+  private lastVideoTime: number;
+  private enableAttemptId: number;
+  private abortController: AbortController | null;
+  private cachedTaskBuffer: ArrayBuffer | null;
+
+  // Smoothed tracking state
+  private smoothPalmX: number | null;
+  private smoothPalmY: number | null;
+  private smoothPinch: number | null;
+  private lastPinch: number | null;
+
+  // Gesture hysteresis & cooldown
+  private hasHand: boolean;
+  private currentGesture: GestureKind;
+  private pendingGesture: GestureKind;
+  private pendingFrames: number;
+  private victoryCandidateStartAt: number;
+  private lastVictoryAt: number;
+  private lastPulseAt: number;
+
+  constructor(callbacks: AirGestureCallbacks) {
     this.callbacks = callbacks;
     this.active = false;
     this.loading = false;
@@ -272,11 +373,11 @@ export class AirGestureController {
     this.lastPulseAt = 0;
   }
 
-  async ensureLandmarker(signal) {
+  async ensureLandmarker(signal?: AbortSignal): Promise<HandLandmarker> {
     if (this.landmarker) return this.landmarker;
 
     const cache = await openGestureCacheSafe();
-    const progressState = {
+    const progressState: Record<'wasmJs' | 'wasmBin' | 'task', ProgressEntry> = {
       wasmJs: { loaded: 0, total: EXPECTED_ASSET_BYTES.wasmJs },
       wasmBin: { loaded: 0, total: EXPECTED_ASSET_BYTES.wasmBin },
       task: { loaded: 0, total: EXPECTED_ASSET_BYTES.task }
@@ -295,7 +396,7 @@ export class AirGestureController {
     };
 
     try {
-      const bundlePromise = import(MEDIAPIPE_BUNDLE_URL);
+      const bundlePromise = import(MEDIAPIPE_BUNDLE_URL) as Promise<MediaPipeVisionModule>;
       const wasmJsPromise = fetchAssetWithProgress(MEDIAPIPE_WASM_JS_URL, {
         fallbackBytes: EXPECTED_ASSET_BYTES.wasmJs,
         signal,
@@ -352,11 +453,14 @@ export class AirGestureController {
         }
       }
 
-      const createWithDelegate = (delegate, customWasmPath) =>
+      const createWithDelegate = (delegate: HandLandmarkerDelegate, customWasmPath: string): Promise<HandLandmarker> =>
         withTimeout(
-          () =>
-            vision.HandLandmarker.createFromOptions(
-              customWasmPath ? { ...fileset, wasmBinaryPath: customWasmPath } : fileset,
+          () => {
+            const targetFileset: WasmFileset = customWasmPath
+              ? { ...fileset, wasmBinaryPath: customWasmPath }
+              : fileset;
+            return vision.HandLandmarker.createFromOptions(
+              targetFileset,
               {
                 baseOptions: {
                   modelAssetBuffer: new Uint8Array(taskBuffer.slice(0)),
@@ -368,7 +472,8 @@ export class AirGestureController {
                 minHandPresenceConfidence: 0.55,
                 minTrackingConfidence: 0.55
               }
-            ),
+            );
+          },
           ENGINE_INIT_TIMEOUT_MS,
           'MODEL_TIMEOUT',
           '单次手势模型初始化超时',
@@ -379,15 +484,16 @@ export class AirGestureController {
         /Android|Mobile/i.test(navigator.userAgent || '') ||
         window.innerWidth < MOBILE_VIEWPORT_WIDTH;
 
-      const primary = preferCpu ? 'CPU' : 'GPU';
-      const secondary = preferCpu ? 'GPU' : 'CPU';
+      const primary: HandLandmarkerDelegate = preferCpu ? 'CPU' : 'GPU';
+      const secondary: HandLandmarkerDelegate = preferCpu ? 'GPU' : 'CPU';
 
-      const tryCreate = async (delegate) => {
+      const tryCreate = async (delegate: HandLandmarkerDelegate): Promise<HandLandmarker> => {
         if (wasmBlobUrl) {
           try {
             return await createWithDelegate(delegate, wasmBlobUrl);
           } catch (blobErr) {
-            if (blobErr && (blobErr.code === 'MODEL_TIMEOUT' || blobErr.code === 'GESTURE_ABORTED')) {
+            const info = asErrorLike(blobErr);
+            if (info.code === 'MODEL_TIMEOUT' || info.code === 'GESTURE_ABORTED') {
               throw blobErr;
             }
           }
@@ -399,7 +505,8 @@ export class AirGestureController {
         try {
           this.landmarker = await tryCreate(primary);
         } catch (primaryErr) {
-          if (primaryErr && (primaryErr.code === 'MODEL_TIMEOUT' || primaryErr.code === 'GESTURE_ABORTED')) {
+          const info = asErrorLike(primaryErr);
+          if (info.code === 'MODEL_TIMEOUT' || info.code === 'GESTURE_ABORTED') {
             throw primaryErr;
           }
           this.landmarker = await tryCreate(secondary);
@@ -414,15 +521,16 @@ export class AirGestureController {
         }
       }
     } catch (error) {
-      if (error && (error.code === 'MODEL_TIMEOUT' || error.code === 'GESTURE_ABORTED')) {
+      const info = asErrorLike(error);
+      if (info.code === 'MODEL_TIMEOUT' || info.code === 'GESTURE_ABORTED') {
         throw error;
       }
-      throw createGestureError('MODEL_LOAD_FAILED', (error && error.message) || '模型资源不可用');
+      throw createGestureError('MODEL_LOAD_FAILED', info.message || '模型资源不可用');
     }
     return this.landmarker;
   }
 
-  async enable() {
+  async enable(): Promise<boolean> {
     if (this.active || this.loading) return this.active;
     const environmentError = getGestureEnvironmentError();
     if (environmentError) {
@@ -479,7 +587,7 @@ export class AirGestureController {
       try {
         await Promise.race([
           video.play(),
-          new Promise((resolve) => window.setTimeout(resolve, 1800))
+          new Promise<void>((resolve) => window.setTimeout(resolve, 1800))
         ]);
       } catch {
         // Ignore transient play promise rejection while stream warms up
@@ -503,7 +611,8 @@ export class AirGestureController {
       this.loop();
       return true;
     } catch (err) {
-      const wasAborted = (err && err.code === 'GESTURE_ABORTED') || signal.aborted;
+      const info = asErrorLike(err);
+      const wasAborted = info.code === 'GESTURE_ABORTED' || signal.aborted;
       this.abortController?.abort();
       this.abortController = null;
       this.enableAttemptId++;
@@ -517,11 +626,11 @@ export class AirGestureController {
       }
       const message = getGestureErrorMessage(err);
       this.callbacks.onStatus?.('error', message);
-      throw createGestureError((err && err.code) || 'GESTURE_START_FAILED', message);
+      throw createGestureError(info.code || 'GESTURE_START_FAILED', message);
     }
   }
 
-  resetTrackingState() {
+  private resetTrackingState(): void {
     this.lastVideoTime = -1;
     this.hasHand = false;
     this.smoothPalmX = null;
@@ -534,7 +643,7 @@ export class AirGestureController {
     this.victoryCandidateStartAt = 0;
   }
 
-  cleanupStream() {
+  private cleanupStream(): void {
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
@@ -550,7 +659,7 @@ export class AirGestureController {
     }
   }
 
-  disable() {
+  disable(): void {
     this.enableAttemptId++;
     this.abortController?.abort();
     this.abortController = null;
@@ -562,7 +671,7 @@ export class AirGestureController {
     this.callbacks.onStatus?.('off', '');
   }
 
-  classifyGesture(lm) {
+  classifyGesture(lm: NormalizedLandmark[]): { name: GestureKind; pinchRatio: number } {
     const wrist = lm[0];
     const palmSize = Math.max(dist2D(wrist, lm[9]), 0.05);
 
@@ -608,12 +717,12 @@ export class AirGestureController {
     return { name: 'move', pinchRatio };
   }
 
-  processLandmarks(lm, now) {
+  private processLandmarks(lm: NormalizedLandmark[], now: number): void {
     // Mirror X because front camera acts like a mirror
     const rawPalmX = 1.0 - lm[9].x;
     const rawPalmY = lm[9].y;
 
-    if (this.smoothPalmX === null) {
+    if (this.smoothPalmX === null || this.smoothPalmY === null) {
       this.smoothPalmX = rawPalmX;
       this.smoothPalmY = rawPalmY;
     } else {
@@ -700,7 +809,7 @@ export class AirGestureController {
     this.callbacks.onLandmarks?.(lm, this.currentGesture);
   }
 
-  loop() {
+  private loop(): void {
     if (!this.active) return;
     this.rafId = requestAnimationFrame(() => this.loop());
 

@@ -1,11 +1,142 @@
-import * as THREE from './vendor/three-bundle.js?v=20261209c';
+import * as THREE from './vendor/three-bundle.js';
 
 // Pre-allocated High-Density Filament Firework Manager (Large Dandelion Starbursts + Tip Glints, Zero Per-Frame GC)
 const MAX_RAYS = 3200;
 const MAX_SPARKS = 1000;
 
+export type FireworkShellType = 'dandelion' | 'willow' | 'ring';
+
+export interface FireworkSharedUniforms {
+  uPixelRatio: { value: number };
+  uTime: { value: number };
+}
+
+export interface FireworkTheme {
+  star: THREE.Color;
+}
+
+export type ShellDetonateCallback = (origin: THREE.Vector3, shellType: FireworkShellType) => void;
+
+type ShellPalette = readonly [THREE.Color, THREE.Color, THREE.Color];
+
+interface FireworkPaletteMap {
+  iceSilver: THREE.Color;
+  iceBlue: THREE.Color;
+  champagneGold: THREE.Color;
+  paleAmber: THREE.Color;
+  softLavender: THREE.Color;
+  auroraMint: THREE.Color;
+  rubyCoral: THREE.Color;
+  whiteCore: THREE.Color;
+}
+
+interface ShellSpec {
+  delay: number;
+  sx: number;
+  sz: number;
+  tx: number;
+  ty: number;
+  tz: number;
+  type: FireworkShellType;
+  pal: ShellPalette;
+  scale?: number;
+}
+
+interface ShellRecord {
+  delay: number;
+  launched: boolean;
+  age: number;
+  riseDur: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  g: number;
+  type: FireworkShellType;
+  pal: ShellPalette;
+  scale: number;
+  trailAcc: number;
+}
+
+interface RayRecord {
+  idx: number;
+  x: number;
+  y: number;
+  z: number;
+  tx: number;
+  ty: number;
+  tz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+  life: number;
+  drag: number;
+  gravity: number;
+  trailRate: number;
+  twinkle: boolean;
+}
+
+interface SparkRecord {
+  idx: number;
+  ptIdx: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+  life: number;
+  drag: number;
+  gravity: number;
+}
+
 export class FireworkShowManager {
-  constructor(scene, sharedUniforms, onShellDetonate) {
+  private readonly scene: THREE.Scene;
+  private readonly sharedUniforms: FireworkSharedUniforms;
+  private readonly onShellDetonate?: ShellDetonateCallback;
+  private readonly _detonateOrigin: THREE.Vector3;
+  private readonly _pal: FireworkPaletteMap;
+
+  private readonly shells: ShellRecord[];
+  private readonly activeRays: RayRecord[];
+  private readonly freeRayIndices: number[];
+  private readonly activeSparks: SparkRecord[];
+  private readonly freeSparkIndices: number[];
+
+  private readonly rayPositions: Float32Array;
+  private readonly rayColors: Float32Array;
+  private readonly rayAlphas: Float32Array;
+  private readonly rayPosAttr: THREE.BufferAttribute;
+  private readonly rayColorAttr: THREE.BufferAttribute;
+  private readonly rayAlphaAttr: THREE.BufferAttribute;
+  private readonly rayGeo: THREE.BufferGeometry;
+  private readonly rayMat: THREE.ShaderMaterial;
+  private readonly rayLines: THREE.LineSegments;
+
+  private readonly ptPositions: Float32Array;
+  private readonly ptColors: Float32Array;
+  private readonly ptSizes: Float32Array;
+  private readonly ptAlphas: Float32Array;
+  private readonly ptPosAttr: THREE.BufferAttribute;
+  private readonly ptColorAttr: THREE.BufferAttribute;
+  private readonly ptSizeAttr: THREE.BufferAttribute;
+  private readonly ptAlphaAttr: THREE.BufferAttribute;
+  private readonly ptGeo: THREE.BufferGeometry;
+  private readonly ptMat: THREE.ShaderMaterial;
+  private readonly points: THREE.Points;
+
+  private readonly rayPool: RayRecord[];
+  private readonly sparkPool: SparkRecord[];
+
+  constructor(
+    scene: THREE.Scene,
+    sharedUniforms: FireworkSharedUniforms,
+    onShellDetonate?: ShellDetonateCallback
+  ) {
     this.scene = scene;
     this.sharedUniforms = sharedUniforms;
     this.onShellDetonate = onShellDetonate;
@@ -40,10 +171,14 @@ export class FireworkShowManager {
     this.rayColors = new Float32Array(MAX_RAYS * 6);
     this.rayAlphas = new Float32Array(MAX_RAYS * 2);
 
+    this.rayPosAttr = new THREE.BufferAttribute(this.rayPositions, 3);
+    this.rayColorAttr = new THREE.BufferAttribute(this.rayColors, 3);
+    this.rayAlphaAttr = new THREE.BufferAttribute(this.rayAlphas, 1);
+
     this.rayGeo = new THREE.BufferGeometry();
-    this.rayGeo.setAttribute('position', new THREE.BufferAttribute(this.rayPositions, 3));
-    this.rayGeo.setAttribute('aColor', new THREE.BufferAttribute(this.rayColors, 3));
-    this.rayGeo.setAttribute('aAlpha', new THREE.BufferAttribute(this.rayAlphas, 1));
+    this.rayGeo.setAttribute('position', this.rayPosAttr);
+    this.rayGeo.setAttribute('aColor', this.rayColorAttr);
+    this.rayGeo.setAttribute('aAlpha', this.rayAlphaAttr);
 
     this.rayMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -82,11 +217,16 @@ export class FireworkShowManager {
     this.ptSizes = new Float32Array(totalPoints);
     this.ptAlphas = new Float32Array(totalPoints);
 
+    this.ptPosAttr = new THREE.BufferAttribute(this.ptPositions, 3);
+    this.ptColorAttr = new THREE.BufferAttribute(this.ptColors, 3);
+    this.ptSizeAttr = new THREE.BufferAttribute(this.ptSizes, 1);
+    this.ptAlphaAttr = new THREE.BufferAttribute(this.ptAlphas, 1);
+
     this.ptGeo = new THREE.BufferGeometry();
-    this.ptGeo.setAttribute('position', new THREE.BufferAttribute(this.ptPositions, 3));
-    this.ptGeo.setAttribute('aColor', new THREE.BufferAttribute(this.ptColors, 3));
-    this.ptGeo.setAttribute('aSize', new THREE.BufferAttribute(this.ptSizes, 1));
-    this.ptGeo.setAttribute('aAlpha', new THREE.BufferAttribute(this.ptAlphas, 1));
+    this.ptGeo.setAttribute('position', this.ptPosAttr);
+    this.ptGeo.setAttribute('aColor', this.ptColorAttr);
+    this.ptGeo.setAttribute('aSize', this.ptSizeAttr);
+    this.ptGeo.setAttribute('aAlpha', this.ptAlphaAttr);
 
     this.ptMat = new THREE.ShaderMaterial({
       uniforms: {
@@ -135,7 +275,7 @@ export class FireworkShowManager {
     this.points.frustumCulled = false;
     this.scene.add(this.points);
 
-    this.rayPool = Array.from({ length: MAX_RAYS }, (_, idx) => ({
+    this.rayPool = Array.from({ length: MAX_RAYS }, (_, idx): RayRecord => ({
       idx,
       x: 0, y: 0, z: 0,
       tx: 0, ty: 0, tz: 0,
@@ -143,7 +283,7 @@ export class FireworkShowManager {
       age: 0, life: 1, drag: 0.14, gravity: 1.0, trailRate: 7.5, twinkle: true
     }));
 
-    this.sparkPool = Array.from({ length: MAX_SPARKS }, (_, idx) => ({
+    this.sparkPool = Array.from({ length: MAX_SPARKS }, (_, idx): SparkRecord => ({
       idx,
       ptIdx: MAX_RAYS + idx,
       x: 0, y: 0, z: 0,
@@ -152,9 +292,24 @@ export class FireworkShowManager {
     }));
   }
 
-  allocRay(x, y, z, vx, vy, vz, headColor, tailColor, tipSize, life, drag, gravity, trailRate = 7.5, twinkle = true) {
-    if (this.freeRayIndices.length === 0) return;
+  private allocRay(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    headColor: THREE.Color,
+    tailColor: THREE.Color,
+    tipSize: number,
+    life: number,
+    drag: number,
+    gravity: number,
+    trailRate = 7.5,
+    twinkle = true
+  ): void {
     const idx = this.freeRayIndices.pop();
+    if (idx === undefined) return;
     const rec = this.rayPool[idx];
     rec.x = x; rec.y = y; rec.z = z;
     rec.tx = x; rec.ty = y; rec.tz = z;
@@ -195,9 +350,21 @@ export class FireworkShowManager {
     this.ptAlphas[idx] = 1.0;
   }
 
-  allocSpark(x, y, z, vx, vy, vz, color, size, life, drag, gravity) {
-    if (this.freeSparkIndices.length === 0) return;
+  private allocSpark(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    color: THREE.Color,
+    size: number,
+    life: number,
+    drag: number,
+    gravity: number
+  ): void {
     const idx = this.freeSparkIndices.pop();
+    if (idx === undefined) return;
     const rec = this.sparkPool[idx];
     rec.x = x; rec.y = y; rec.z = z;
     rec.vx = vx; rec.vy = vy; rec.vz = vz;
@@ -218,10 +385,12 @@ export class FireworkShowManager {
     this.ptAlphas[p] = 1.0;
   }
 
-  enqueueShells(specs) {
+  private enqueueShells(specs: readonly ShellSpec[]): void {
     for (let i = 0; i < specs.length; i++) {
       const spec = specs[i];
-      const riseDur = spec.scale && spec.scale < 0.8 ? (0.30 + Math.random() * 0.08) : (0.56 + Math.random() * 0.12);
+      const riseDur = spec.scale && spec.scale < 0.8
+        ? (0.30 + Math.random() * 0.08)
+        : (0.56 + Math.random() * 0.12);
       const g = 2.4;
       const startY = -2.45;
       const vx = (spec.tx - spec.sx) / riseDur;
@@ -249,9 +418,9 @@ export class FireworkShowManager {
   }
 
   // Stage 6 opening salvo: expansive upper-left & upper-right alternating ice-silver & champagne-gold starbursts
-  launchOpeningSalvo(theme) {
+  launchOpeningSalvo(theme?: FireworkTheme | null): void {
     const p = this._pal;
-    const specs = [
+    const specs: ShellSpec[] = [
       { delay: 0.0, sx: -4.2, sz: -2.4, tx: -3.95, ty: 2.85, tz: -2.2, type: 'dandelion', pal: [p.iceSilver, p.iceBlue, p.whiteCore] },
       { delay: 0.55, sx: 4.3, sz: -2.5, tx: 4.0, ty: 3.15, tz: -2.3, type: 'willow', pal: [p.champagneGold, p.paleAmber, p.whiteCore] },
       { delay: 1.35, sx: -3.2, sz: -2.8, tx: -3.0, ty: 3.65, tz: -2.5, type: 'dandelion', pal: [p.softLavender, theme ? theme.star : p.iceSilver, p.whiteCore] }
@@ -260,13 +429,13 @@ export class FireworkShowManager {
   }
 
   // Gentle periodic ambient sky burst (alternates left/right far night sky without overlapping tree center)
-  launchAmbientBurst(theme, sideIndex = 0) {
+  launchAmbientBurst(theme?: FireworkTheme | null, sideIndex = 0): void {
     const p = this._pal;
     const isLeft = sideIndex % 2 === 0;
     const tx = (isLeft ? -1 : 1) * (3.2 + Math.random() * 1.45);
     const ty = 2.6 + Math.random() * 1.55;
     const tz = -2.4 - Math.random() * 1.2;
-    const palettes = [
+    const palettes: readonly ShellPalette[] = [
       [p.iceSilver, p.iceBlue, p.whiteCore],
       [p.champagneGold, p.paleAmber, p.whiteCore],
       [p.auroraMint, p.iceBlue, p.whiteCore],
@@ -274,7 +443,7 @@ export class FireworkShowManager {
       [p.softLavender, theme ? theme.star : p.iceSilver, p.whiteCore]
     ];
     const pal = palettes[sideIndex % palettes.length];
-    const type = sideIndex % 3 === 1 ? 'willow' : (sideIndex % 5 === 4 ? 'ring' : 'dandelion');
+    const type: FireworkShellType = sideIndex % 3 === 1 ? 'willow' : (sideIndex % 5 === 4 ? 'ring' : 'dandelion');
     this.enqueueShells([{
       delay: 0.0,
       sx: tx * 1.08,
@@ -289,9 +458,9 @@ export class FireworkShowManager {
   }
 
   // Interactive click/tap sky burst at requested 3D coordinates
-  launchClickFirework(x, y, z, theme) {
+  launchClickFirework(x: number, y: number, z: number, theme?: FireworkTheme | null): void {
     const p = this._pal;
-    const palettes = [
+    const palettes: readonly ShellPalette[] = [
       [p.iceSilver, p.iceBlue, p.whiteCore],
       [p.champagneGold, p.paleAmber, p.whiteCore],
       [p.rubyCoral, p.champagneGold, p.whiteCore],
@@ -312,9 +481,9 @@ export class FireworkShowManager {
   }
 
   // ✌️ Victory Gesture Show: radiant flanking starburst celebration
-  launchVictoryShow(theme) {
+  launchVictoryShow(theme?: FireworkTheme | null): void {
     const p = this._pal;
-    const specs = [
+    const specs: ShellSpec[] = [
       { delay: 0.0, sx: -4.2, sz: -2.2, tx: -3.9, ty: 2.9, tz: -2.0, type: 'dandelion', pal: [p.iceSilver, p.iceBlue, p.whiteCore] },
       { delay: 0.28, sx: 4.2, sz: -2.2, tx: 3.9, ty: 3.15, tz: -2.0, type: 'willow', pal: [p.champagneGold, p.softLavender, p.whiteCore] },
       { delay: 0.62, sx: -2.9, sz: -2.6, tx: -2.75, ty: 3.85, tz: -2.3, type: 'ring', pal: [p.auroraMint, p.iceBlue, p.whiteCore] },
@@ -324,7 +493,7 @@ export class FireworkShowManager {
     this.enqueueShells(specs);
   }
 
-  detonateShell(shell) {
+  private detonateShell(shell: ShellRecord): void {
     this._detonateOrigin.set(shell.x, shell.y, shell.z);
     if (this.onShellDetonate) {
       this.onShellDetonate(this._detonateOrigin, shell.type);
@@ -451,7 +620,7 @@ export class FireworkShowManager {
     }
   }
 
-  update(dt, onLaunchSound) {
+  update(dt: number, onLaunchSound?: () => void): void {
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const s = this.shells[i];
       if (s.delay > 0) {
@@ -571,13 +740,13 @@ export class FireworkShowManager {
       this.ptAlphas[p] = Math.pow(1 - t, 1.45);
     }
 
-    this.rayGeo.attributes.position.needsUpdate = true;
-    this.rayGeo.attributes.aColor.needsUpdate = true;
-    this.rayGeo.attributes.aAlpha.needsUpdate = true;
+    this.rayPosAttr.needsUpdate = true;
+    this.rayColorAttr.needsUpdate = true;
+    this.rayAlphaAttr.needsUpdate = true;
 
-    this.ptGeo.attributes.position.needsUpdate = true;
-    this.ptGeo.attributes.aColor.needsUpdate = true;
-    this.ptGeo.attributes.aSize.needsUpdate = true;
-    this.ptGeo.attributes.aAlpha.needsUpdate = true;
+    this.ptPosAttr.needsUpdate = true;
+    this.ptColorAttr.needsUpdate = true;
+    this.ptSizeAttr.needsUpdate = true;
+    this.ptAlphaAttr.needsUpdate = true;
   }
 }

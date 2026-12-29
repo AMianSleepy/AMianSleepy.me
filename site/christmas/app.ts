@@ -1,13 +1,15 @@
-import * as THREE from './vendor/three-bundle.js?v=20261209c';
-import { OrbitControls } from './vendor/three-bundle.js?v=20261209c';
-import { ChristmasAudio } from './audio.js?v=20261209c';
+import * as THREE from './vendor/three-bundle.js';
+import { OrbitControls } from './vendor/three-bundle.js';
+import { ChristmasAudio } from './audio.js';
 import {
   AirGestureController,
   GESTURE_MODEL_HINT_DELAY_MS,
   MOBILE_VIEWPORT_WIDTH,
-  getGestureEnvironmentError
-} from './gesture.js?v=20261209c';
-import { FireworkShowManager } from './fireworks.js?v=20261209c';
+  getGestureEnvironmentError,
+  type GestureLandmarkState,
+  type NormalizedLandmark
+} from './gesture.js';
+import { FireworkShowManager, type FireworkShellType } from './fireworks.js';
 import {
   buildSkyAndAurora,
   buildDistantForest,
@@ -15,11 +17,30 @@ import {
   buildLeadOrbAndTrail,
   buildGalaxySwirlAndRing,
   buildCrownFlareAndHalo,
-  buildAtmosphereExtras
-} from './scene-builders.js?v=20261209c';
+  buildAtmosphereExtras,
+  type PerfTier,
+  type SharedUniforms
+} from './scene-builders.js';
 
 // Centralized 6-Stage Opening Timeline Configuration (seconds)
-const TIMELINE_CONFIG = {
+interface TimelineConfig {
+  readonly stage1Start: number;
+  readonly stage1End: number;
+  readonly stage2Start: number;
+  readonly stage2End: number;
+  readonly stage3Start: number;
+  readonly stage3End: number;
+  readonly stage4Start: number;
+  readonly stage4End: number;
+  readonly stage5Start: number;
+  readonly stage5End: number;
+  readonly stage6Start: number;
+  readonly finaleRevealSec: number;
+  readonly totalIntroDuration: number;
+  readonly cameraGlideSec: number;
+}
+
+const TIMELINE_CONFIG: TimelineConfig = {
   stage1Start: 0.0,
   stage1End: 2.2,
   stage2Start: 2.2,
@@ -36,7 +57,29 @@ const TIMELINE_CONFIG = {
   cameraGlideSec: 8.2
 };
 
-const THEMES = {
+type ThemeKey = 'gold' | 'frost' | 'aurora' | 'nebula';
+
+interface ThemePalette {
+  readonly label: string;
+  readonly bgMeta: string;
+  readonly skyTop: THREE.Color;
+  readonly skyBottom: THREE.Color;
+  readonly auroraA: THREE.Color;
+  readonly auroraB: THREE.Color;
+  readonly treeLow: THREE.Color;
+  readonly treeMid: THREE.Color;
+  readonly treeTip: THREE.Color;
+  readonly ornamentA: THREE.Color;
+  readonly ornamentB: THREE.Color;
+  readonly ornamentC: THREE.Color;
+  readonly jewelAccent: THREE.Color;
+  readonly ribbon: THREE.Color;
+  readonly star: THREE.Color;
+  readonly ring: THREE.Color;
+  readonly snow: THREE.Color;
+}
+
+const THEMES: Record<ThemeKey, ThemePalette> = {
   gold: {
     label: '暖金',
     bgMeta: '#040711',
@@ -115,9 +158,19 @@ const THEMES = {
   }
 };
 
-const THEME_ORDER = ['frost', 'gold', 'aurora', 'nebula'];
+function isThemeKey(value: string): value is ThemeKey {
+  return Object.prototype.hasOwnProperty.call(THEMES, value);
+}
 
-const DEFAULT_CARD = {
+const THEME_ORDER: readonly ThemeKey[] = ['frost', 'gold', 'aurora', 'nebula'];
+
+interface CardState {
+  to: string;
+  from: string;
+  theme: ThemeKey;
+}
+
+const DEFAULT_CARD: CardState = {
   to: '',
   from: 'AMian',
   theme: 'frost'
@@ -126,53 +179,125 @@ const DEFAULT_CARD = {
 const TOAST_DURATION_MS = 5000;
 const MODEL_LOADING_HINT_SUFFIX = '正在下载手势模型（约 22MB），请稍候';
 
+type ElementCtor<T extends HTMLElement> = new () => T;
+
+function getEl<T extends HTMLElement>(id: string, ctor: ElementCtor<T>): T | null {
+  const el = document.getElementById(id);
+  return el instanceof ctor ? el : null;
+}
+
+function getRequiredEl<T extends HTMLElement>(id: string, ctor: ElementCtor<T>): T {
+  const el = getEl(id, ctor);
+  if (!el) {
+    throw new Error(`Missing required element #${id}`);
+  }
+  return el;
+}
+
+interface VendorFullscreenDocument extends Document {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+}
+
+interface VendorFullscreenElement extends HTMLElement {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+}
+
+interface PointerDownInfo {
+  x: number;
+  y: number;
+  time: number;
+}
+
+interface DragState {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originLeft: number;
+  originTop: number;
+  width: number;
+  height: number;
+}
+
+type GatherEasing = 'sine' | 'ceremonial';
+
+interface GatherAnimState {
+  active: boolean;
+  from: number;
+  to: number;
+  elapsed: number;
+  duration: number;
+  easing: GatherEasing;
+  pulsePending: boolean;
+  pulseFired: boolean;
+}
+
+interface GatherTransitionOptions {
+  duration?: number;
+  easing?: GatherEasing;
+  withCrownBurst?: boolean;
+}
+
+interface SpiralFilamentConfig {
+  readonly turns: number;
+  readonly phase: number;
+  readonly radiusScale: number;
+  readonly amp: number;
+  readonly opacity: number;
+  readonly useRibbonCol: number;
+}
+
+type TreeLayer = THREE.Points | THREE.Line | THREE.Mesh;
+
+type GestureSkeletonState = GestureLandmarkState | 'error';
+
 // DOM References
-const canvas = document.getElementById('scene-canvas');
-const artDock = document.getElementById('art-dock');
-const artGreeting = document.getElementById('art-greeting');
-const btnArtToggle = document.getElementById('btn-art-toggle');
-const artToggleText = document.getElementById('art-toggle-text');
-const artToEl = document.getElementById('art-to');
-const artFromEl = document.getElementById('art-from');
+const canvas = getRequiredEl('scene-canvas', HTMLCanvasElement);
+const artDock = getRequiredEl('art-dock', HTMLElement);
+const artGreeting = getRequiredEl('art-greeting', HTMLElement);
+const btnArtToggle = getRequiredEl('btn-art-toggle', HTMLButtonElement);
+const artToggleText = getRequiredEl('art-toggle-text', HTMLElement);
+const artToEl = getRequiredEl('art-to', HTMLElement);
+const artFromEl = getRequiredEl('art-from', HTMLElement);
 
-const topBar = document.getElementById('top-bar');
-const btnMusic = document.getElementById('btn-music');
-const musicIcon = document.getElementById('music-icon');
-const musicLabel = document.getElementById('music-label');
-const btnTheme = document.getElementById('btn-theme');
-const themeLabel = document.getElementById('theme-label');
-const btnGesture = document.getElementById('btn-gesture');
-const gestureLabel = document.getElementById('gesture-label');
-const gestureHud = document.getElementById('gesture-hud');
-const gesturePill = document.getElementById('gesture-pill');
-const btnGestureHelp = document.getElementById('btn-gesture-help');
-const gestureSkeleton = document.getElementById('gesture-skeleton');
-const gestureStageEmpty = document.getElementById('gesture-stage-empty');
-const gestureTipItems = document.querySelectorAll('.gesture-tip-item[data-gesture]');
-const btnFullscreen = document.getElementById('btn-fullscreen');
-const btnExitImmersive = document.getElementById('btn-exit-immersive');
-const btnCustomize = document.getElementById('btn-customize');
+const topBar = getEl('top-bar', HTMLElement);
+const btnMusic = getRequiredEl('btn-music', HTMLButtonElement);
+const musicIcon = getRequiredEl('music-icon', HTMLElement);
+const musicLabel = getRequiredEl('music-label', HTMLElement);
+const btnTheme = getRequiredEl('btn-theme', HTMLButtonElement);
+const themeLabel = getRequiredEl('theme-label', HTMLElement);
+const btnGesture = getEl('btn-gesture', HTMLButtonElement);
+const gestureLabel = getEl('gesture-label', HTMLElement);
+const gestureHud = getEl('gesture-hud', HTMLElement);
+const gesturePill = getEl('gesture-pill', HTMLElement);
+const btnGestureHelp = getEl('btn-gesture-help', HTMLButtonElement);
+const gestureSkeleton = getEl('gesture-skeleton', HTMLCanvasElement);
+const gestureStageEmpty = getEl('gesture-stage-empty', HTMLElement);
+const gestureTipItems = document.querySelectorAll<HTMLElement>('.gesture-tip-item[data-gesture]');
+const btnFullscreen = getEl('btn-fullscreen', HTMLButtonElement);
+const btnExitImmersive = getEl('btn-exit-immersive', HTMLButtonElement);
+const btnCustomize = getEl('btn-customize', HTMLButtonElement);
 
-const customModal = document.getElementById('custom-modal');
-const btnModalClose = document.getElementById('btn-modal-close');
-const customForm = document.getElementById('custom-form');
-const inputTo = document.getElementById('input-to');
-const inputFrom = document.getElementById('input-from');
-const inputTheme = document.getElementById('input-theme');
-const shareUrlOutput = document.getElementById('share-url-output');
-const copyStatusEl = document.getElementById('copy-status');
-const btnTestNewTab = document.getElementById('btn-test-new-tab');
-const btnPreviewApply = document.getElementById('btn-preview-apply');
-const toastEl = document.getElementById('toast');
-const audioHintPill = document.getElementById('audio-hint-pill');
-const bootLoader = document.getElementById('boot-loader');
-const fallbackEl = document.getElementById('webgl-fallback');
+const customModal = getRequiredEl('custom-modal', HTMLElement);
+const btnModalClose = getRequiredEl('btn-modal-close', HTMLButtonElement);
+const customForm = getRequiredEl('custom-form', HTMLFormElement);
+const inputTo = getRequiredEl('input-to', HTMLInputElement);
+const inputFrom = getRequiredEl('input-from', HTMLInputElement);
+const inputTheme = getRequiredEl('input-theme', HTMLSelectElement);
+const shareUrlOutput = getEl('share-url-output', HTMLInputElement);
+const copyStatusEl = getEl('copy-status', HTMLElement);
+const btnTestNewTab = getEl('btn-test-new-tab', HTMLAnchorElement);
+const btnPreviewApply = getRequiredEl('btn-preview-apply', HTMLButtonElement);
+const toastEl = getEl('toast', HTMLElement);
+const audioHintPill = getEl('audio-hint-pill', HTMLElement);
+const bootLoader = getEl('boot-loader', HTMLElement);
+const fallbackEl = getEl('webgl-fallback', HTMLElement);
 
 const audio = new ChristmasAudio();
 
-let currentCard = { ...DEFAULT_CARD };
-let toastTimer = null;
-let gestureModelHintTimer = null;
+let currentCard: CardState = { ...DEFAULT_CARD };
+let toastTimer: number | null = null;
+let gestureModelHintTimer: number | null = null;
 let isRevealed = false;
 let growProgress = 0; // 0 -> 1 during Stage 4
 let gatherProgress = 1; // 1 = assembled tree, 0.24 = palm-open stardust scatter
@@ -188,24 +313,24 @@ let userTookCameraControl = false;
 let userMutedAudio = false;
 let wasPlayingBeforeHide = false;
 
-function showToast(text) {
+function showToast(text: string): void {
   if (!toastEl) return;
   toastEl.textContent = text;
   toastEl.classList.add('is-visible');
-  if (toastTimer) clearTimeout(toastTimer);
+  if (toastTimer !== null) clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     toastEl.classList.remove('is-visible');
   }, TOAST_DURATION_MS);
 }
 
-function clearGestureModelHintTimer() {
-  if (gestureModelHintTimer) {
+function clearGestureModelHintTimer(): void {
+  if (gestureModelHintTimer !== null) {
     clearTimeout(gestureModelHintTimer);
     gestureModelHintTimer = null;
   }
 }
 
-function showGestureError(text) {
+function showGestureError(text: string): void {
   clearGestureModelHintTimer();
   document.body.classList.add('has-gesture');
   if (gestureHud) {
@@ -224,7 +349,7 @@ function showGestureError(text) {
   }
 }
 
-function loadParamsFromUrl() {
+function loadParamsFromUrl(): void {
   const params = new URLSearchParams(window.location.search);
   const to = (params.get('to') || '').trim().slice(0, 40);
   const from = (params.get('from') || '').trim().slice(0, 30);
@@ -235,17 +360,17 @@ function loadParamsFromUrl() {
   currentCard = {
     to,
     from: from || DEFAULT_CARD.from,
-    theme: THEMES[theme] ? theme : DEFAULT_CARD.theme
+    theme: isThemeKey(theme) ? theme : DEFAULT_CARD.theme
   };
 
   setCustomizeButtonHidden(hideCustomize);
 }
 
-function setCustomizeButtonHidden(hidden) {
+function setCustomizeButtonHidden(hidden: boolean): void {
   if (btnCustomize) btnCustomize.hidden = hidden;
 }
 
-function renderCardContent() {
+function renderCardContent(): void {
   if (currentCard.to) {
     artToEl.textContent = `Dear ${currentCard.to},`;
     artToEl.hidden = false;
@@ -255,7 +380,7 @@ function renderCardContent() {
   artFromEl.textContent = `— ${currentCard.from || DEFAULT_CARD.from}`;
 }
 
-function updateMusicUi(playing) {
+function updateMusicUi(playing: boolean): void {
   btnMusic.setAttribute('aria-pressed', String(playing));
   btnMusic.classList.toggle('is-active', playing);
   musicIcon.classList.toggle('muted', !playing);
@@ -271,15 +396,15 @@ function updateMusicUi(playing) {
   }
 }
 
-function getViewportSize() {
+function getViewportSize(): { w: number; h: number } {
   const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || canvas.clientWidth || 390);
   const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || canvas.clientHeight || 844);
   return { w, h };
 }
 
-const isMobileViewport = () => getViewportSize().w < MOBILE_VIEWPORT_WIDTH;
+const isMobileViewport = (): boolean => getViewportSize().w < MOBILE_VIEWPORT_WIDTH;
 
-function getPerformanceTier() {
+function getPerformanceTier(): PerfTier {
   const mobile = isMobileViewport() || /Android|Mobile|iPhone|iPad|MicroMessenger/i.test(navigator.userAgent || '');
   const cores = navigator.hardwareConcurrency || 4;
   if (mobile) return 'mobile';
@@ -288,8 +413,8 @@ function getPerformanceTier() {
 }
 
 // ---------- Three.js Scene Setup ----------
-function createRendererSafe() {
-  const attempts = [
+function createRendererSafe(): THREE.WebGLRenderer | null {
+  const attempts: NonNullable<ConstructorParameters<typeof THREE.WebGLRenderer>[0]>[] = [
     { canvas, antialias: true, alpha: false, powerPreference: 'high-performance' },
     { canvas, antialias: false, alpha: false }
   ];
@@ -304,31 +429,33 @@ function createRendererSafe() {
   return null;
 }
 
-const renderer = createRendererSafe();
+const rendererInstance = createRendererSafe();
 if (bootLoader) bootLoader.hidden = true;
-if (!renderer) {
+if (!rendererInstance) {
   if (fallbackEl) fallbackEl.hidden = false;
   if (topBar) topBar.classList.remove('is-cinematic-hidden');
   artDock.hidden = false;
   artDock.classList.add('is-revealed');
   throw new Error('WebGL not supported');
 }
+const renderer: THREE.WebGLRenderer = rendererInstance;
 if (fallbackEl) fallbackEl.hidden = true;
 
-canvas.addEventListener('webglcontextlost', (e) => {
+canvas.addEventListener('webglcontextlost', (e: Event) => {
   e.preventDefault();
 });
 
 const initialView = getViewportSize();
 let lastViewportW = initialView.w;
 let lastViewportH = initialView.h;
-const perfTier = getPerformanceTier();
+const perfTier: PerfTier = getPerformanceTier();
 
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(initialView.w, initialView.h, false);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x030816, 0.032);
+const sceneFog = new THREE.FogExp2(0x030816, 0.032);
+scene.fog = sceneFog;
 
 const camera = new THREE.PerspectiveCamera(48, initialView.w / initialView.h, 0.1, 140);
 const controls = new OrbitControls(camera, canvas);
@@ -355,7 +482,7 @@ controls.addEventListener('start', () => {
   controls.autoRotate = true;
 });
 
-function computeCameraStartFromFinal() {
+function computeCameraStartFromFinal(): void {
   cameraFinalRadius = cameraFinalPos.z;
   cameraStartRadius = cameraFinalRadius * 1.24;
   cameraStartPos.set(
@@ -365,7 +492,7 @@ function computeCameraStartFromFinal() {
   );
 }
 
-function applyResponsiveCamera(resetPosition = false) {
+function applyResponsiveCamera(resetPosition = false): void {
   const { w, h } = getViewportSize();
   const aspect = w / h;
   camera.aspect = aspect;
@@ -396,7 +523,7 @@ function applyResponsiveCamera(resetPosition = false) {
 applyResponsiveCamera(true);
 
 const initTheme = THEMES[DEFAULT_CARD.theme];
-const sharedUniforms = {
+const sharedUniforms: SharedUniforms = {
   uTime: { value: 0 },
   uGrow: { value: 0 },
   uGather: { value: 1 },
@@ -425,9 +552,10 @@ const sharedUniforms = {
   uSnow: { value: initTheme.snow.clone() }
 };
 
-function applyTheme(themeKey, animate = false) {
-  const t = THEMES[themeKey] || THEMES[DEFAULT_CARD.theme];
-  currentCard.theme = THEMES[themeKey] ? themeKey : DEFAULT_CARD.theme;
+function applyTheme(themeKey: string, animate = false): void {
+  const resolvedKey: ThemeKey = isThemeKey(themeKey) ? themeKey : DEFAULT_CARD.theme;
+  const t = THEMES[resolvedKey];
+  currentCard.theme = resolvedKey;
   document.body.setAttribute('data-theme', currentCard.theme);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', t.bgMeta);
@@ -450,11 +578,11 @@ function applyTheme(themeKey, animate = false) {
     sharedUniforms.uStar.value.copy(t.star);
     sharedUniforms.uRing.value.copy(t.ring);
     sharedUniforms.uSnow.value.copy(t.snow);
-    scene.fog.color.copy(t.skyTop);
+    sceneFog.color.copy(t.skyTop);
   }
 }
 
-function lerpSceneColors(dt) {
+function lerpSceneColors(dt: number): void {
   const t = THEMES[currentCard.theme] || THEMES[DEFAULT_CARD.theme];
   const k = Math.min(1, dt * 4.5);
   sharedUniforms.uSkyTop.value.lerp(t.skyTop, k);
@@ -472,7 +600,7 @@ function lerpSceneColors(dt) {
   sharedUniforms.uStar.value.lerp(t.star, k);
   sharedUniforms.uRing.value.lerp(t.ring, k);
   sharedUniforms.uSnow.value.lerp(t.snow, k);
-  scene.fog.color.lerp(t.skyTop, k);
+  sceneFog.color.lerp(t.skyTop, k);
 }
 
 // ---------- 1. High-Density Fine Star-Sand Christmas Tree ----------
@@ -480,7 +608,7 @@ const TREE_HEIGHT = 5.65;
 const TREE_BASE_Y = -2.45;
 const TREE_MAX_RADIUS = 2.38;
 
-function createChaosPosition(radiusMin = 3.5, radiusMax = 9.5) {
+function createChaosPosition(radiusMin = 3.5, radiusMax = 9.5): [number, number, number] {
   const u = Math.random();
   const v = Math.random();
   const theta = 2 * Math.PI * u;
@@ -493,7 +621,7 @@ function createChaosPosition(radiusMin = 3.5, radiusMax = 9.5) {
   ];
 }
 
-function buildTreeSystem() {
+function buildTreeSystem(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
   // Adaptive high-density star-sand particle counts (Desktop high: 42,000 / Mid: 28,000 / Mobile: 14,000)
   const counts = perfTier === 'high'
     ? { needle: 38000, ornament: 2600, trunk: 1400 }
@@ -778,13 +906,13 @@ function buildTreeSystem() {
 }
 
 // ---------- 2. Multi-Layer Luminous Spiral Filaments (THREE.Line) + Fine Companion Bulbs ----------
-function buildSpiralFilaments() {
-  const configs = [
+function buildSpiralFilaments(): THREE.Line<THREE.BufferGeometry, THREE.ShaderMaterial>[] {
+  const configs: readonly SpiralFilamentConfig[] = [
     { turns: 5.4, phase: 0.0, radiusScale: 1.005, amp: 0.025, opacity: 0.68, useRibbonCol: 1.0 },
     { turns: 4.8, phase: Math.PI * 0.88, radiusScale: 0.985, amp: 0.022, opacity: 0.48, useRibbonCol: 0.55 }
   ];
 
-  const lines = [];
+  const lines: THREE.Line<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   const segs = 520;
 
   configs.forEach((cfg) => {
@@ -876,7 +1004,7 @@ function buildSpiralFilaments() {
   return lines;
 }
 
-function buildRibbonSystem() {
+function buildRibbonSystem(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const count = perfTier === 'mobile' ? 950 : (perfTier === 'mid' ? 1600 : 2400);
   const positions = new Float32Array(count * 3);
   const chaosPos = new Float32Array(count * 3);
@@ -1009,7 +1137,7 @@ function buildRibbonSystem() {
 // ---------- 3. Crown 3D Faceted Crystal Star ----------
 const STAR_Y = TREE_BASE_Y + TREE_HEIGHT + 0.28;
 
-function buildCrownStar() {
+function buildCrownStar(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const count = 720;
   const positions = new Float32Array(count * 3);
   const phases = new Float32Array(count);
@@ -1019,7 +1147,9 @@ function buildCrownStar() {
   const innerR = 0.17;
 
   for (let i = 0; i < count; i++) {
-    let x, y, z;
+    let x: number;
+    let y: number;
+    let z: number;
     if (i < 360) {
       const pointIdx = i % 10;
       const nextIdx = (pointIdx + 1) % 10;
@@ -1126,7 +1256,7 @@ function buildCrownStar() {
 }
 
 // ---------- 4. Magic Floor Stardust Rings ----------
-function buildFloorRings() {
+function buildFloorRings(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const count = perfTier === 'mobile' ? 600 : 1150;
   const positions = new Float32Array(count * 3);
   const phases = new Float32Array(count);
@@ -1193,7 +1323,7 @@ function buildFloorRings() {
 }
 
 // ---------- 5. Falling Layered Snow & Starfield ----------
-function buildSnowSystem() {
+function buildSnowSystem(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const count = perfTier === 'mobile' ? 360 : (perfTier === 'mid' ? 680 : 920);
   const positions = new Float32Array(count * 3);
   const phases = new Float32Array(count);
@@ -1259,7 +1389,7 @@ function buildSnowSystem() {
   return new THREE.Points(geo, mat);
 }
 
-function buildSkyStars() {
+function buildSkyStars(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const count = perfTier === 'mobile' ? 280 : 480;
   const positions = new Float32Array(count * 3);
   const phases = new Float32Array(count);
@@ -1336,9 +1466,9 @@ const burstMat = new THREE.PointsMaterial({
 const burstPoints = new THREE.Points(burstGeo, burstMat);
 burstPoints.frustumCulled = false;
 
-function triggerBurst(origin) {
+function triggerBurst(origin: THREE.Vector3): void {
   const t = THEMES[currentCard.theme] || THEMES[DEFAULT_CARD.theme];
-  const palette = [t.star, t.ribbon, t.ornamentA, t.ornamentB, new THREE.Color('#ffffff')];
+  const palette: readonly THREE.Color[] = [t.star, t.ribbon, t.ornamentA, t.ornamentB, new THREE.Color('#ffffff')];
 
   for (let i = 0; i < BURST_PARTICLES; i++) {
     burstPositions[i * 3] = origin.x;
@@ -1367,7 +1497,7 @@ function triggerBurst(origin) {
   sharedUniforms.uPulseOrigin.value.copy(origin);
 }
 
-function updateBurst(dt) {
+function updateBurst(dt: number): void {
   if (burstLife <= 0) {
     burstMat.opacity = 0;
     return;
@@ -1405,7 +1535,7 @@ const atmosphereExtras = buildAtmosphereExtras(sharedUniforms, TREE_BASE_Y, TREE
 const snowSystem = buildSnowSystem();
 const skyStars = buildSkyStars();
 
-const treeLayers = [
+const treeLayers: TreeLayer[] = [
   floorRings,
   treeSystem,
   ...spiralFilaments,
@@ -1430,13 +1560,17 @@ scene.add(galaxyAndRing.galaxyPoints);
 scene.add(galaxyAndRing.upperRingPoints);
 treeLayers.forEach((layer) => scene.add(layer));
 
-const fireworkShow = new FireworkShowManager(scene, sharedUniforms, (origin, shellType) => {
-  sharedUniforms.uPulseTime.value = sharedUniforms.uTime.value;
-  sharedUniforms.uPulseOrigin.value.copy(origin);
-  if (!userMutedAudio) {
-    audio.playFireworkBurst(shellType);
+const fireworkShow = new FireworkShowManager(
+  scene,
+  sharedUniforms,
+  (origin: THREE.Vector3, shellType: FireworkShellType) => {
+    sharedUniforms.uPulseTime.value = sharedUniforms.uTime.value;
+    sharedUniforms.uPulseOrigin.value.copy(origin);
+    if (!userMutedAudio) {
+      audio.playFireworkBurst(shellType);
+    }
   }
-});
+);
 
 // Scratch vectors for zero per-frame allocations
 const _crownOrigin = new THREE.Vector3(0, STAR_Y, 0);
@@ -1448,9 +1582,9 @@ const _tmpOriginAnchor = new THREE.Vector3(0, 0.2, 0);
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 const treePlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-let pointerDownInfo = null;
+let pointerDownInfo: PointerDownInfo | null = null;
 
-canvas.addEventListener('pointerdown', (e) => {
+canvas.addEventListener('pointerdown', (e: PointerEvent) => {
   if (!e.isPrimary) {
     pointerDownInfo = null;
     return;
@@ -1458,7 +1592,7 @@ canvas.addEventListener('pointerdown', (e) => {
   pointerDownInfo = { x: e.clientX, y: e.clientY, time: performance.now() };
 });
 
-canvas.addEventListener('pointerup', (e) => {
+canvas.addEventListener('pointerup', (e: PointerEvent) => {
   if (!isRevealed || !pointerDownInfo || !e.isPrimary) return;
   const dx = e.clientX - pointerDownInfo.x;
   const dy = e.clientY - pointerDownInfo.y;
@@ -1498,15 +1632,15 @@ canvas.addEventListener('pointerup', (e) => {
 });
 
 // ---------- Ceremonial 6-Stage Entrance ----------
-function setupAudioUnlockFallback() {
-  const cleanup = () => {
+function setupAudioUnlockFallback(): void {
+  const cleanup = (): void => {
     window.removeEventListener('pointerdown', unlockFromGesture);
     window.removeEventListener('touchstart', unlockFromGesture);
     window.removeEventListener('keydown', unlockFromGesture);
     document.removeEventListener('WeixinJSBridgeReady', unlockFromBridge);
   };
 
-  const tryResumeAndPlay = async () => {
+  const tryResumeAndPlay = async (): Promise<void> => {
     if (userMutedAudio || audio.isPlaying || audio.isInPrologue) {
       cleanup();
       return;
@@ -1533,15 +1667,15 @@ function setupAudioUnlockFallback() {
     }
   };
 
-  const unlockFromGesture = (e) => {
+  const unlockFromGesture = (e: Event): void => {
     if (e.target instanceof Element && e.target.closest('.toolbar, .modal-backdrop')) {
       return;
     }
-    tryResumeAndPlay();
+    void tryResumeAndPlay();
   };
 
-  const unlockFromBridge = () => {
-    tryResumeAndPlay();
+  const unlockFromBridge = (): void => {
+    void tryResumeAndPlay();
   };
 
   window.addEventListener('pointerdown', unlockFromGesture, { passive: true });
@@ -1550,7 +1684,7 @@ function setupAudioUnlockFallback() {
   document.addEventListener('WeixinJSBridgeReady', unlockFromBridge, false);
 }
 
-function startEntrance() {
+function startEntrance(): void {
   if (isRevealed) return;
   isRevealed = true;
   gatherTarget = 1;
@@ -1593,7 +1727,7 @@ btnMusic.addEventListener('click', async () => {
   updateMusicUi(playing);
 });
 
-function orbitBy(dTheta, dPhi) {
+function orbitBy(dTheta: number, dPhi: number): void {
   const offset = camera.position.clone().sub(controls.target);
   const r = offset.length();
   const theta = Math.atan2(offset.x, offset.z) + dTheta;
@@ -1605,7 +1739,7 @@ function orbitBy(dTheta, dPhi) {
   camera.position.copy(controls.target).add(offset);
 }
 
-function zoomBy(scaleFactor) {
+function zoomBy(scaleFactor: number): void {
   const offset = camera.position.clone().sub(controls.target);
   const nextLen = THREE.MathUtils.clamp(
     offset.length() * scaleFactor,
@@ -1617,10 +1751,10 @@ function zoomBy(scaleFactor) {
 }
 
 let gesturePaneCollapsed = false;
-let lastGestureLandmarks = null;
-let lastGestureName = 'none';
+let lastGestureLandmarks: NormalizedLandmark[] | null = null;
+let lastGestureName: GestureSkeletonState = 'none';
 
-const HAND_SKELETON_CONNECTIONS = [
+const HAND_SKELETON_CONNECTIONS: readonly (readonly [number, number])[] = [
   [0, 1], [1, 2], [2, 3], [3, 4],
   [0, 5], [5, 6], [6, 7], [7, 8],
   [5, 9], [9, 10], [10, 11], [11, 12],
@@ -1628,15 +1762,18 @@ const HAND_SKELETON_CONNECTIONS = [
   [13, 17], [17, 18], [18, 19], [19, 20],
   [0, 17]
 ];
-const HAND_FINGERTIPS = new Set([4, 8, 12, 16, 20]);
+const HAND_FINGERTIPS = new Set<number>([4, 8, 12, 16, 20]);
 
-function highlightActiveGestureTip(gestureName) {
+function highlightActiveGestureTip(gestureName: GestureSkeletonState): void {
   gestureTipItems.forEach((item) => {
     item.classList.toggle('is-active', item.dataset.gesture === gestureName);
   });
 }
 
-function drawGestureSkeleton(landmarks, gestureName = 'none') {
+function drawGestureSkeleton(
+  landmarks: NormalizedLandmark[] | null,
+  gestureName: GestureSkeletonState = 'none'
+): void {
   lastGestureLandmarks = landmarks || null;
   lastGestureName = gestureName || 'none';
   if (!gestureSkeleton) return;
@@ -1658,18 +1795,17 @@ function drawGestureSkeleton(landmarks, gestureName = 'none') {
   ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx2d.clearRect(0, 0, w, h);
 
-  const theme = THEMES[currentCard.theme] || THEMES[DEFAULT_CARD.theme];
-
   ctx2d.strokeStyle = 'rgba(255, 255, 255, 0.14)';
   ctx2d.lineWidth = 1;
   const m = 8;
   const arm = 8;
-  [
+  const corners: readonly (readonly [number, number, number, number, number, number])[] = [
     [m, m + arm, m, m, m + arm, m],
     [w - m - arm, m, w - m, m, w - m, m + arm],
     [m, h - m - arm, m, h - m, m + arm, h - m],
     [w - m - arm, h - m, w - m, h - m, w - m, h - m - arm]
-  ].forEach(([x1, y1, x2, y2, x3, y3]) => {
+  ];
+  corners.forEach(([x1, y1, x2, y2, x3, y3]) => {
     ctx2d.beginPath();
     ctx2d.moveTo(x1, y1);
     ctx2d.lineTo(x2, y2);
@@ -1692,12 +1828,16 @@ function drawGestureSkeleton(landmarks, gestureName = 'none') {
     y: padY + pt.y * (h - padY * 2)
   }));
 
-  const strokeColor = gestureName === 'victory' ? '#fde047' : theme.accent;
+  // Preserve runtime Canvas2D behavior: original JS referenced missing theme.accent (undefined),
+  // which Canvas2D silently ignores on style assignments.
+  const strokeColor: string | undefined = gestureName === 'victory' ? '#fde047' : undefined;
 
   ctx2d.lineCap = 'round';
   ctx2d.lineJoin = 'round';
-  ctx2d.strokeStyle = strokeColor;
-  ctx2d.shadowColor = strokeColor;
+  if (strokeColor !== undefined) {
+    ctx2d.strokeStyle = strokeColor;
+    ctx2d.shadowColor = strokeColor;
+  }
   ctx2d.shadowBlur = 8;
   ctx2d.lineWidth = 1.8;
 
@@ -1715,11 +1855,17 @@ function drawGestureSkeleton(landmarks, gestureName = 'none') {
     const radius = isTip ? 3.1 : (isWrist ? 2.8 : 2.0);
     ctx2d.beginPath();
     ctx2d.arc(p.x, p.y, radius, 0, Math.PI * 2);
-    ctx2d.fillStyle = isTip ? '#ffffff' : strokeColor;
+    if (isTip) {
+      ctx2d.fillStyle = '#ffffff';
+    } else if (strokeColor !== undefined) {
+      ctx2d.fillStyle = strokeColor;
+    }
     ctx2d.fill();
     if (isTip) {
       ctx2d.lineWidth = 1.2;
-      ctx2d.strokeStyle = strokeColor;
+      if (strokeColor !== undefined) {
+        ctx2d.strokeStyle = strokeColor;
+      }
       ctx2d.stroke();
     }
   });
@@ -1727,7 +1873,7 @@ function drawGestureSkeleton(landmarks, gestureName = 'none') {
   ctx2d.restore();
 }
 
-function syncGesturePaneCollapseUi() {
+function syncGesturePaneCollapseUi(): void {
   if (!gestureHud || !btnGestureHelp) return;
   gestureHud.classList.toggle('is-collapsed', gesturePaneCollapsed);
   btnGestureHelp.setAttribute('aria-expanded', String(!gesturePaneCollapsed));
@@ -1739,14 +1885,14 @@ function syncGesturePaneCollapseUi() {
 }
 
 if (btnGestureHelp) {
-  btnGestureHelp.addEventListener('click', (e) => {
+  btnGestureHelp.addEventListener('click', (e: MouseEvent) => {
     e.stopPropagation();
     gesturePaneCollapsed = !gesturePaneCollapsed;
     syncGesturePaneCollapseUi();
   });
 }
 
-let gatherAnim = {
+let gatherAnim: GatherAnimState = {
   active: false,
   from: 1,
   to: 1,
@@ -1757,7 +1903,10 @@ let gatherAnim = {
   pulseFired: false
 };
 
-function startGatherTransition(target, { duration = 1.6, easing = 'sine', withCrownBurst = false } = {}) {
+function startGatherTransition(
+  target: number,
+  { duration = 1.6, easing = 'sine', withCrownBurst = false }: GatherTransitionOptions = {}
+): void {
   const clampedTarget = THREE.MathUtils.clamp(target, 0, 1);
   gatherTarget = clampedTarget;
 
@@ -1788,23 +1937,24 @@ function startGatherTransition(target, { duration = 1.6, easing = 'sine', withCr
 let isImmersive = false;
 let nativeFullscreenActive = false;
 
-function getFullscreenElement() {
-  return document.fullscreenElement || document.webkitFullscreenElement || null;
+function getFullscreenElement(): Element | null {
+  const doc: VendorFullscreenDocument = document;
+  return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
 }
 
-function setImmersiveUi(active) {
+function setImmersiveUi(active: boolean): void {
   isImmersive = active;
   document.body.classList.toggle('is-immersive', active);
   if (btnExitImmersive) btnExitImmersive.hidden = !active;
   if (btnFullscreen) btnFullscreen.setAttribute('aria-pressed', String(active));
 }
 
-async function enterImmersive() {
+async function enterImmersive(): Promise<void> {
   if (isImmersive) return;
   closeModal();
   setImmersiveUi(true);
 
-  const root = document.documentElement;
+  const root: VendorFullscreenElement = document.documentElement;
   const reqFs = root.requestFullscreen || root.webkitRequestFullscreen;
   if (typeof reqFs === 'function') {
     try {
@@ -1819,16 +1969,17 @@ async function enterImmersive() {
   showToast('已进入沉浸全屏模式 · 按 ESC 或轻触右上角退出');
 }
 
-function exitImmersive() {
+function exitImmersive(): void {
   if (!isImmersive && !getFullscreenElement()) return;
   setImmersiveUi(false);
   nativeFullscreenActive = false;
 
   if (getFullscreenElement()) {
-    const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+    const doc: VendorFullscreenDocument = document;
+    const exitFs = doc.exitFullscreen || doc.webkitExitFullscreen;
     if (typeof exitFs === 'function') {
       try {
-        const maybePromise = exitFs.call(document);
+        const maybePromise = exitFs.call(doc);
         if (maybePromise && typeof maybePromise.catch === 'function') {
           maybePromise.catch(() => {});
         }
@@ -1840,13 +1991,15 @@ function exitImmersive() {
 }
 
 if (btnFullscreen) {
-  btnFullscreen.addEventListener('click', enterImmersive);
+  btnFullscreen.addEventListener('click', () => {
+    void enterImmersive();
+  });
 }
 if (btnExitImmersive) {
   btnExitImmersive.addEventListener('click', exitImmersive);
 }
 
-function handleFullscreenChange() {
+function handleFullscreenChange(): void {
   const fsEl = getFullscreenElement();
   if (fsEl) {
     nativeFullscreenActive = true;
@@ -1860,7 +2013,7 @@ function handleFullscreenChange() {
 
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-document.addEventListener('keydown', (e) => {
+document.addEventListener('keydown', (e: KeyboardEvent) => {
   if (e.key === 'Escape' && isImmersive) {
     exitImmersive();
   }
@@ -1907,7 +2060,7 @@ const gesture = new AirGestureController({
     clearGestureModelHintTimer();
     if (state === 'loading' && text.includes('模型') && !text.includes('%')) {
       gestureModelHintTimer = window.setTimeout(() => {
-        if (gesture.loading && gesturePill && !gesturePill.textContent.includes('%')) {
+        if (gesture.loading && gesturePill && !(gesturePill.textContent ?? '').includes('%')) {
           gesturePill.textContent = `${text} ${MODEL_LOADING_HINT_SUFFIX}`;
         }
       }, GESTURE_MODEL_HINT_DELAY_MS);
@@ -1998,9 +2151,9 @@ if (btnGesture) {
     try {
       controls.autoRotate = false;
       await gesture.enable();
-    } catch (err) {
+    } catch (err: unknown) {
       controls.autoRotate = true;
-      const message = (err && err.message) || '摄像头手势启动失败，请重试';
+      const message = err instanceof Error && err.message ? err.message : '摄像头手势启动失败，请重试';
       showGestureError(message);
       showToast(message);
     }
@@ -2014,7 +2167,7 @@ btnTheme.addEventListener('click', () => {
   showToast(`已切换「${THEMES[next].label}」主题`);
 });
 
-function clampDockToViewport() {
+function clampDockToViewport(): void {
   if (!artDock.classList.contains('is-positioned') || artDock.hidden) return;
   const rect = artDock.getBoundingClientRect();
   const minX = 10;
@@ -2026,10 +2179,10 @@ function clampDockToViewport() {
   artDock.style.top = `${THREE.MathUtils.clamp(rect.top, minY, maxY)}px`;
 }
 
-function initDraggableGreeting() {
-  let dragState = null;
+function initDraggableGreeting(): void {
+  let dragState: DragState | null = null;
 
-  artGreeting.addEventListener('pointerdown', (e) => {
+  artGreeting.addEventListener('pointerdown', (e: PointerEvent) => {
     if (!e.isPrimary) return;
     if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select')) {
       return;
@@ -2059,7 +2212,7 @@ function initDraggableGreeting() {
     }
   });
 
-  artGreeting.addEventListener('pointermove', (e) => {
+  artGreeting.addEventListener('pointermove', (e: PointerEvent) => {
     if (!dragState || e.pointerId !== dragState.pointerId) return;
     const dx = e.clientX - dragState.startX;
     const dy = e.clientY - dragState.startY;
@@ -2072,7 +2225,7 @@ function initDraggableGreeting() {
     artDock.style.top = `${THREE.MathUtils.clamp(dragState.originTop + dy, minY, maxY)}px`;
   });
 
-  const endDrag = (e) => {
+  const endDrag = (e: PointerEvent): void => {
     if (!dragState || e.pointerId !== dragState.pointerId) return;
     artGreeting.classList.remove('is-dragging');
     try {
@@ -2097,15 +2250,15 @@ btnArtToggle.addEventListener('click', () => {
 });
 
 // Customizer Modal Logic
-function getFormCardData() {
+function getFormCardData(): CardState {
   return {
     to: inputTo.value.trim().slice(0, 40),
     from: inputFrom.value.trim().slice(0, 30) || DEFAULT_CARD.from,
-    theme: THEMES[inputTheme.value] ? inputTheme.value : DEFAULT_CARD.theme
+    theme: isThemeKey(inputTheme.value) ? inputTheme.value : DEFAULT_CARD.theme
   };
 }
 
-function buildShareUrl(cardData) {
+function buildShareUrl(cardData: CardState): string {
   const params = new URLSearchParams();
   if (cardData.to) params.set('to', cardData.to);
   if (cardData.from !== DEFAULT_CARD.from) params.set('from', cardData.from);
@@ -2116,14 +2269,14 @@ function buildShareUrl(cardData) {
   return `${baseHref}${query ? `?${query}` : ''}`;
 }
 
-function syncSharePreview() {
+function syncSharePreview(): void {
   const shareUrl = buildShareUrl(getFormCardData());
   if (shareUrlOutput) shareUrlOutput.value = shareUrl;
   if (btnTestNewTab) btnTestNewTab.href = shareUrl;
   if (copyStatusEl) copyStatusEl.textContent = '';
 }
 
-function openModal() {
+function openModal(): void {
   inputTo.value = currentCard.to;
   inputFrom.value = currentCard.from;
   inputTheme.value = currentCard.theme;
@@ -2132,24 +2285,25 @@ function openModal() {
   customModal.setAttribute('aria-hidden', 'false');
 }
 
-function closeModal() {
+function closeModal(): void {
   customModal.hidden = true;
   customModal.setAttribute('aria-hidden', 'true');
 }
 
-btnCustomize.addEventListener('click', openModal);
+if (btnCustomize) {
+  btnCustomize.addEventListener('click', openModal);
+}
 btnModalClose.addEventListener('click', closeModal);
-customModal.addEventListener('click', (e) => {
+customModal.addEventListener('click', (e: MouseEvent) => {
   if (e.target === customModal) closeModal();
 });
 
 [inputTo, inputFrom, inputTheme].forEach((el) => {
-  if (!el) return;
   el.addEventListener('input', syncSharePreview);
   el.addEventListener('change', syncSharePreview);
 });
 
-function readFormIntoCard() {
+function readFormIntoCard(): CardState {
   const data = getFormCardData();
   currentCard = {
     to: data.to,
@@ -2177,7 +2331,7 @@ btnPreviewApply.addEventListener('click', () => {
   showToast('已应用到当前页面（收件人打开此链接时将自动隐藏定制按钮）');
 });
 
-async function copyText(text) {
+async function copyText(text: string): Promise<boolean> {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     try {
       await navigator.clipboard.writeText(text);
@@ -2200,7 +2354,7 @@ async function copyText(text) {
   return ok;
 }
 
-customForm.addEventListener('submit', async (e) => {
+customForm.addEventListener('submit', async (e: SubmitEvent) => {
   e.preventDefault();
   readFormIntoCard();
   const shareUrl = buildShareUrl(getFormCardData());
@@ -2233,7 +2387,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-function syncViewportSize() {
+function syncViewportSize(): void {
   const { w, h } = getViewportSize();
   lastViewportW = w;
   lastViewportH = h;
@@ -2245,29 +2399,29 @@ function syncViewportSize() {
   clampDockToViewport();
 }
 
-let resizeTimer = null;
+let resizeTimer: number | null = null;
 window.addEventListener('resize', () => {
-  if (resizeTimer) clearTimeout(resizeTimer);
+  if (resizeTimer !== null) clearTimeout(resizeTimer);
   resizeTimer = window.setTimeout(syncViewportSize, 80);
 });
 
-function easeInOutSine(t) {
+function easeInOutSine(t: number): number {
   return -(Math.cos(Math.PI * t) - 1) / 2;
 }
 
-function easeOutCubic(t) {
+function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
 }
 
-function easeOutQuart(t) {
+function easeOutQuart(t: number): number {
   return 1 - Math.pow(1 - t, 4);
 }
 
-function easeInOutCubic(t) {
+function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function phaseProgress(t, start, end) {
+function phaseProgress(t: number, start: number, end: number): number {
   if (t <= start) return 0;
   if (t >= end) return 1;
   return (t - start) / Math.max(0.0001, end - start);
@@ -2276,7 +2430,7 @@ function phaseProgress(t, start, end) {
 // ---------- Render Loop ----------
 let lastTime = performance.now();
 
-function animate(now) {
+function animate(now: number): void {
   requestAnimationFrame(animate);
 
   const { w, h } = getViewportSize();

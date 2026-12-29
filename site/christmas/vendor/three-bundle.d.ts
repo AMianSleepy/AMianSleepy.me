@@ -1,0 +1,25 @@
+export {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  FogExp2,
+  Line,
+  LineSegments,
+  MathUtils,
+  Mesh,
+  NormalBlending,
+  PerspectiveCamera,
+  Plane,
+  PlaneGeometry,
+  Points,
+  PointsMaterial,
+  Raycaster,
+  Scene,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+
+export { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';

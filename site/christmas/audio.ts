@@ -1,14 +1,32 @@
 // Web Audio API Music-Box Christmas Synthesizer
 // Zero external audio files — works reliably on mobile, desktop, and WeChat WebView.
 
-const NOTE_FREQ = {
+type NoteName =
+  | 'C4' | 'D4' | 'E4' | 'F4' | 'Fs4' | 'G4' | 'A4' | 'Bb4' | 'B4'
+  | 'C5' | 'D5' | 'E5' | 'F5' | 'Fs5' | 'G5' | 'A5' | 'B5'
+  | 'C6' | 'D6' | 'E6' | 'G6';
+
+type BassNoteName = 'G3' | 'C4' | 'D4' | 'E4' | 'F4' | 'G4';
+
+type MelodyStep = readonly [NoteName | null, number, BassNoteName | null];
+
+interface WebkitAudioWindow extends Window {
+  AudioContext?: typeof AudioContext;
+  webkitAudioContext?: typeof AudioContext;
+}
+
+const NOTE_FREQ: Record<NoteName, number> = {
   C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, A4: 440.00, Bb4: 466.16, B4: 493.88,
   C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, A5: 880.00, B5: 987.77,
   C6: 1046.50, D6: 1174.66, E6: 1318.51, G6: 1567.98
 };
 
+const BASS_FREQ_MAP: Record<BassNoteName, number> = {
+  G3: 196.0, C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0
+};
+
 // [note, durationInBeats, bassNoteOptional]
-const MELODY_WISH = [
+const MELODY_WISH: readonly MelodyStep[] = [
   ['D4', 1, 'G3'], ['G4', 1, null], ['G4', 0.5, null], ['A4', 0.5, null], ['G4', 0.5, null], ['Fs4', 0.5, null],
   ['E4', 1, 'C4'], ['E4', 1, null], ['E4', 1, null],
   ['A4', 1, 'D4'], ['A4', 0.5, null], ['B4', 0.5, null], ['A4', 0.5, null], ['G4', 0.5, null],
@@ -19,7 +37,7 @@ const MELODY_WISH = [
   ['G4', 2, 'G3'], [null, 1, null]
 ];
 
-const MELODY_JINGLE = [
+const MELODY_JINGLE: readonly MelodyStep[] = [
   ['E5', 1, 'C4'], ['E5', 1, null], ['E5', 2, null],
   ['E5', 1, 'C4'], ['E5', 1, null], ['E5', 2, null],
   ['E5', 1, 'C4'], ['G5', 1, null], ['C5', 1.5, null], ['D5', 0.5, null],
@@ -38,9 +56,20 @@ const MELODY_JINGLE = [
   ['C5', 3, 'C4'], [null, 1, null]
 ];
 
-const PLAYLIST = [...MELODY_WISH, ...MELODY_JINGLE];
+const PLAYLIST: readonly MelodyStep[] = [...MELODY_WISH, ...MELODY_JINGLE];
 
 export class ChristmasAudio {
+  ctx: AudioContext | null;
+  masterGain: GainNode | null;
+  delayNode: DelayNode | null;
+  isPlaying: boolean;
+  stepIndex: number;
+  nextNoteTime: number;
+  timerId: number | null;
+  prologueTimerId: number | null;
+  isInPrologue: boolean;
+  tempoSecPerBeat: number;
+
   constructor() {
     this.ctx = null;
     this.masterGain = null;
@@ -54,44 +83,49 @@ export class ChristmasAudio {
     this.tempoSecPerBeat = 0.44;
   }
 
-  ensureContext() {
+  ensureContext(): AudioContext | null {
     try {
-      if (!this.ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      let ctx = this.ctx;
+      if (!ctx) {
+        const win = window as WebkitAudioWindow;
+        const AudioCtx = win.AudioContext || win.webkitAudioContext;
         if (!AudioCtx) return null;
-        this.ctx = new AudioCtx();
+        ctx = new AudioCtx();
+        this.ctx = ctx;
 
-        this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = 0.55;
+        const masterGain = ctx.createGain();
+        masterGain.gain.value = 0.55;
+        this.masterGain = masterGain;
 
         // Subtle warm delay echo for music-box ambience
-        this.delayNode = this.ctx.createDelay(1.0);
-        this.delayNode.delayTime.value = 0.28;
-        const feedback = this.ctx.createGain();
+        const delayNode = ctx.createDelay(1.0);
+        delayNode.delayTime.value = 0.28;
+        this.delayNode = delayNode;
+        const feedback = ctx.createGain();
         feedback.gain.value = 0.28;
-        const wetFilter = this.ctx.createBiquadFilter();
+        const wetFilter = ctx.createBiquadFilter();
         wetFilter.type = 'lowpass';
         wetFilter.frequency.value = 2200;
 
-        this.delayNode.connect(wetFilter);
+        delayNode.connect(wetFilter);
         wetFilter.connect(feedback);
-        feedback.connect(this.delayNode);
-        wetFilter.connect(this.masterGain);
+        feedback.connect(delayNode);
+        wetFilter.connect(masterGain);
 
-        this.masterGain.connect(this.ctx.destination);
+        masterGain.connect(ctx.destination);
       }
 
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
       }
-      return this.ctx;
+      return ctx;
     } catch {
       return null;
     }
   }
 
-  playMusicBoxNote(freq, startTime, durationSec, volume = 0.14) {
-    if (!this.ctx || !freq) return;
+  playMusicBoxNote(freq: number, startTime: number, durationSec: number, volume = 0.14): void {
+    if (!this.ctx || !this.masterGain || !this.delayNode || !freq) return;
 
     const oscMain = this.ctx.createOscillator();
     const oscOver = this.ctx.createOscillator();
@@ -125,10 +159,9 @@ export class ChristmasAudio {
     oscOver.stop(stopTime);
   }
 
-  playBassNote(noteName, startTime) {
-    if (!this.ctx || !noteName) return;
-    const bassFreqMap = { G3: 196.0, C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0 };
-    const freq = bassFreqMap[noteName];
+  playBassNote(noteName: BassNoteName | null, startTime: number): void {
+    if (!this.ctx || !this.masterGain || !noteName) return;
+    const freq = BASS_FREQ_MAP[noteName];
     if (!freq) return;
 
     const osc = this.ctx.createOscillator();
@@ -146,11 +179,12 @@ export class ChristmasAudio {
     osc.stop(startTime + 1.3);
   }
 
-  scheduler() {
+  scheduler(): void {
     if (!this.isPlaying || !this.ctx) return;
 
     while (this.nextNoteTime < this.ctx.currentTime + 0.25) {
-      const [note, beats, bass] = PLAYLIST[this.stepIndex];
+      const step = PLAYLIST[this.stepIndex];
+      const [note, beats, bass] = step;
       const dur = beats * this.tempoSecPerBeat;
       if (note && NOTE_FREQ[note]) {
         this.playMusicBoxNote(NOTE_FREQ[note], this.nextNoteTime, dur, 0.14);
@@ -165,7 +199,7 @@ export class ChristmasAudio {
     this.timerId = window.setTimeout(() => this.scheduler(), 80);
   }
 
-  start() {
+  start(): boolean {
     const ctx = this.ensureContext();
     if (!ctx) return false;
 
@@ -180,7 +214,7 @@ export class ChristmasAudio {
     return true;
   }
 
-  stop() {
+  stop(): void {
     this.isPlaying = false;
     this.isInPrologue = false;
     if (this.timerId !== null) {
@@ -196,7 +230,7 @@ export class ChristmasAudio {
     }
   }
 
-  async toggleAsync() {
+  async toggleAsync(): Promise<boolean> {
     if (this.isPlaying || this.isInPrologue) {
       this.stop();
       return false;
@@ -214,25 +248,28 @@ export class ChristmasAudio {
     return this.start();
   }
 
-  isRunning() {
+  isRunning(): boolean {
     return Boolean(this.ctx && this.ctx.state === 'running');
   }
 
   // Layered Apple-style prologue soundscape: warm pad + sparse ascending crystal bells -> melody handoff
-  startPrologue(melodyDelayMs = 5400) {
+  startPrologue(melodyDelayMs = 5400): boolean {
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return false;
+    if (!ctx || !this.masterGain || ctx.state !== 'running') return false;
 
-    if (this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(0.55, ctx.currentTime, 0.08);
-    }
+    this.masterGain.gain.setTargetAtTime(0.55, ctx.currentTime, 0.08);
 
     this.isInPrologue = true;
     const now = ctx.currentTime;
     const durSec = melodyDelayMs / 1000;
 
     // 1. Warm airy ambient pad chord (C4 + G4 + D5 + E5)
-    const padVoices = [NOTE_FREQ.C4 * 0.5, NOTE_FREQ.G4 * 0.5, NOTE_FREQ.D5 * 0.5, NOTE_FREQ.E5 * 0.5];
+    const padVoices: readonly number[] = [
+      NOTE_FREQ.C4 * 0.5,
+      NOTE_FREQ.G4 * 0.5,
+      NOTE_FREQ.D5 * 0.5,
+      NOTE_FREQ.E5 * 0.5
+    ];
     const padFilter = ctx.createBiquadFilter();
     padFilter.type = 'lowpass';
     padFilter.frequency.setValueAtTime(420, now);
@@ -257,7 +294,7 @@ export class ChristmasAudio {
     });
 
     // 2. Sparse, meditative ascending crystal notes synced with bottom-to-top spiral rise
-    const crystalSteps = [
+    const crystalSteps: ReadonlyArray<readonly [number, number, number]> = [
       [0.35, NOTE_FREQ.G4, 0.08],
       [1.35, NOTE_FREQ.B4, 0.09],
       [2.35, NOTE_FREQ.D5, 0.1],
@@ -286,7 +323,7 @@ export class ChristmasAudio {
   }
 
   // Shimmering ascending chime for opening reveal
-  playRevealChime() {
+  playRevealChime(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const notes = [NOTE_FREQ.C5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.B5, NOTE_FREQ.C6, NOTE_FREQ.E6, NOTE_FREQ.G6];
@@ -296,7 +333,7 @@ export class ChristmasAudio {
   }
 
   // Crystalline sparkle when tapping the tree
-  playSparkleChime() {
+  playSparkleChime(): void {
     if (!this.isPlaying) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -306,7 +343,7 @@ export class ChristmasAudio {
     this.playMusicBoxNote(base * 1.25, ctx.currentTime + 0.07, 0.4, 0.06);
   }
 
-  getNoiseBuffer(durationSec = 1.0) {
+  getNoiseBuffer(durationSec = 1.0): AudioBuffer | null {
     if (!this.ctx) return null;
     const len = Math.floor(this.ctx.sampleRate * durationSec);
     const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -317,9 +354,9 @@ export class ChristmasAudio {
     return buffer;
   }
 
-  playFireworkLaunch() {
+  playFireworkLaunch(): void {
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || !this.masterGain || ctx.state !== 'running') return;
     const now = ctx.currentTime;
 
     const src = ctx.createBufferSource();
@@ -342,9 +379,9 @@ export class ChristmasAudio {
     src.stop(now + 0.48);
   }
 
-  playFireworkBurst(shellType = 'chrysanthemum') {
+  playFireworkBurst(shellType = 'chrysanthemum'): void {
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || !this.masterGain || !this.delayNode || ctx.state !== 'running') return;
     const now = ctx.currentTime;
 
     // 1. Warm sub-bass thump

@@ -1,8 +1,110 @@
-import * as THREE from './vendor/three-bundle.js?v=20261209c';
+import * as THREE from './vendor/three-bundle.js';
 
 // Cinema Environment & 6-Stage Opening Sequence Builders (GPU ShaderMaterial + Pre-allocated Pools)
 
-export function createLeadHelixPoint(s, treeBaseY, treeHeight, maxRadius, out) {
+export type PerfTier = 'mobile' | 'mid' | 'high';
+
+export interface UniformValue<T> {
+  value: T;
+}
+
+export type SharedUniforms = {
+  uTime: UniformValue<number>;
+  uGrow: UniformValue<number>;
+  uGather: UniformValue<number>;
+  uStage2: UniformValue<number>;
+  uStage3: UniformValue<number>;
+  uStage4: UniformValue<number>;
+  uStage5: UniformValue<number>;
+  uAuroraBoost: UniformValue<number>;
+  uPixelRatio: UniformValue<number>;
+  uPulseTime: UniformValue<number>;
+  uPulseOrigin: UniformValue<THREE.Vector3>;
+  uSkyTop: UniformValue<THREE.Color>;
+  uSkyBottom: UniformValue<THREE.Color>;
+  uAuroraA: UniformValue<THREE.Color>;
+  uAuroraB: UniformValue<THREE.Color>;
+  uTreeLow: UniformValue<THREE.Color>;
+  uTreeMid: UniformValue<THREE.Color>;
+  uTreeTip: UniformValue<THREE.Color>;
+  uOrnA: UniformValue<THREE.Color>;
+  uOrnB: UniformValue<THREE.Color>;
+  uOrnC: UniformValue<THREE.Color>;
+  uJewelAccent: UniformValue<THREE.Color>;
+  uRibbon: UniformValue<THREE.Color>;
+  uStar: UniformValue<THREE.Color>;
+  uRing: UniformValue<THREE.Color>;
+  uSnow: UniformValue<THREE.Color>;
+};
+
+export interface SkyAndAuroraResult {
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+}
+
+export interface DistantForestResult {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+}
+
+export interface IceReflectionResult {
+  icePlane: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+}
+
+export interface LeadOrbAndTrailResult {
+  orbMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  spiralLine: THREE.Line<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  sparksPoints: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  updateLead: (sProgress: number, orbAlpha: number, lineFade: number, dt: number) => void;
+}
+
+export interface GalaxySwirlAndRingResult {
+  galaxyPoints: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  upperRingPoints: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+}
+
+export interface CrownFlareAndHaloResult {
+  flareMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  haloPoints: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+}
+
+export interface AtmosphereExtrasResult {
+  fireflies: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  meteorsLine: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  update: (dt: number, elapsedSec: number, enabled: boolean) => void;
+}
+
+interface OrbSpark {
+  idx: number;
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+  life: number;
+}
+
+interface MeteorSlot {
+  active: boolean;
+  age: number;
+  life: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  nextSpawn: number;
+}
+
+export function createLeadHelixPoint(
+  s: number,
+  treeBaseY: number,
+  treeHeight: number,
+  maxRadius: number,
+  out: THREE.Vector3
+): THREE.Vector3 {
   const turns = 5.4;
   const radius = (1.0 - s) * (maxRadius * 1.03) + 0.03;
   const theta = s * Math.PI * 2 * turns;
@@ -12,7 +114,7 @@ export function createLeadHelixPoint(s, treeBaseY, treeHeight, maxRadius, out) {
 }
 
 // 1. Midnight Polar Sky & Diagonal Emerald-Teal Flowing Aurora Curtain
-export function buildSkyAndAurora(sharedUniforms) {
+export function buildSkyAndAurora(sharedUniforms: SharedUniforms): SkyAndAuroraResult {
   const geo = new THREE.PlaneGeometry(2, 2);
   const mat = new THREE.ShaderMaterial({
     uniforms: sharedUniforms,
@@ -97,7 +199,10 @@ export function buildSkyAndAurora(sharedUniforms) {
 }
 
 // 2. Rolling Mountain Ridges + Horizon Pine Forest Silhouettes (Single Merged Draw Call + FogExp2)
-export function buildDistantForest(sharedUniforms, treeBaseY) {
+export function buildDistantForest(
+  sharedUniforms: SharedUniforms,
+  treeBaseY: number
+): DistantForestResult {
   const mountainSegs = 28;
   const pineCount = 46;
   const tiersPerPine = 3;
@@ -221,7 +326,10 @@ export function buildDistantForest(sharedUniforms, treeBaseY) {
 }
 
 // 3. Horizontal Ice-Crystal Ripple Pool & Swirling Snow Floor Haze (no inverted reflection cone)
-export function buildIceReflection(sharedUniforms, treeBaseY) {
+export function buildIceReflection(
+  sharedUniforms: SharedUniforms,
+  treeBaseY: number
+): IceReflectionResult {
   const planeGeo = new THREE.PlaneGeometry(46, 46);
   const planeMat = new THREE.ShaderMaterial({
     uniforms: sharedUniforms,
@@ -284,7 +392,12 @@ export function buildIceReflection(sharedUniforms, treeBaseY) {
 }
 
 // 4. Stage 1: Lead Orb (Anamorphic Lens Flare Billboard) + Conical Helix Line + Stardust Trail Pool
-export function buildLeadOrbAndTrail(sharedUniforms, treeBaseY, treeHeight, maxRadius) {
+export function buildLeadOrbAndTrail(
+  sharedUniforms: SharedUniforms,
+  treeBaseY: number,
+  treeHeight: number,
+  maxRadius: number
+): LeadOrbAndTrailResult {
   const orbGeo = new THREE.PlaneGeometry(5.0, 2.0);
   const orbUniforms = {
     uOrbPos: { value: new THREE.Vector3(0, treeBaseY, 0) },
@@ -404,10 +517,14 @@ export function buildLeadOrbAndTrail(sharedUniforms, treeBaseY, treeHeight, maxR
   const spAlpha = new Float32Array(MAX_ORB_SPARKS);
   const spSize = new Float32Array(MAX_ORB_SPARKS);
 
+  const spPosAttr = new THREE.BufferAttribute(spPos, 3);
+  const spAlphaAttr = new THREE.BufferAttribute(spAlpha, 1);
+  const spSizeAttr = new THREE.BufferAttribute(spSize, 1);
+
   const spGeo = new THREE.BufferGeometry();
-  spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
-  spGeo.setAttribute('aAlpha', new THREE.BufferAttribute(spAlpha, 1));
-  spGeo.setAttribute('aSize', new THREE.BufferAttribute(spSize, 1));
+  spGeo.setAttribute('position', spPosAttr);
+  spGeo.setAttribute('aAlpha', spAlphaAttr);
+  spGeo.setAttribute('aSize', spSizeAttr);
 
   const spMat = new THREE.ShaderMaterial({
     uniforms: { uPixelRatio: sharedUniforms.uPixelRatio },
@@ -444,7 +561,7 @@ export function buildLeadOrbAndTrail(sharedUniforms, treeBaseY, treeHeight, maxR
   const sparksPoints = new THREE.Points(spGeo, spMat);
   sparksPoints.frustumCulled = false;
 
-  const sparkPool = Array.from({ length: MAX_ORB_SPARKS }, (_, idx) => ({
+  const sparkPool: OrbSpark[] = Array.from({ length: MAX_ORB_SPARKS }, (_, idx) => ({
     idx, active: false,
     x: 0, y: 0, z: 0,
     vx: 0, vy: 0, vz: 0,
@@ -453,7 +570,7 @@ export function buildLeadOrbAndTrail(sharedUniforms, treeBaseY, treeHeight, maxR
   let cursor = 0;
   let emitAcc = 0;
 
-  function updateLead(sProgress, orbAlpha, lineFade, dt) {
+  function updateLead(sProgress: number, orbAlpha: number, lineFade: number, dt: number): void {
     createLeadHelixPoint(sProgress, treeBaseY, treeHeight, maxRadius, orbUniforms.uOrbPos.value);
     orbUniforms.uOrbAlpha.value = orbAlpha;
     lineUniforms.uHead.value = sProgress;
@@ -503,9 +620,9 @@ export function buildLeadOrbAndTrail(sharedUniforms, treeBaseY, treeHeight, maxR
     }
 
     if (anyUpdated) {
-      spGeo.attributes.position.needsUpdate = true;
-      spGeo.attributes.aAlpha.needsUpdate = true;
-      spGeo.attributes.aSize.needsUpdate = true;
+      spPosAttr.needsUpdate = true;
+      spAlphaAttr.needsUpdate = true;
+      spSizeAttr.needsUpdate = true;
     }
     sparksPoints.visible = anyUpdated;
   }
@@ -514,7 +631,13 @@ export function buildLeadOrbAndTrail(sharedUniforms, treeBaseY, treeHeight, maxR
 }
 
 // 5. Stage 2 & 3: Ground Galaxy Swirl Disk + Upper Ring -> Central Compression & Vertical Tree Haze
-export function buildGalaxySwirlAndRing(sharedUniforms, treeBaseY, treeHeight, maxRadius, perfTier) {
+export function buildGalaxySwirlAndRing(
+  sharedUniforms: SharedUniforms,
+  treeBaseY: number,
+  treeHeight: number,
+  maxRadius: number,
+  perfTier: PerfTier
+): GalaxySwirlAndRingResult {
   const galaxyCount = perfTier === 'mobile' ? 3800 : (perfTier === 'mid' ? 6500 : 9500);
   const gPos = new Float32Array(galaxyCount * 3);
   const gTargetCone = new Float32Array(galaxyCount * 3);
@@ -720,7 +843,11 @@ export function buildGalaxySwirlAndRing(sharedUniforms, treeBaseY, treeHeight, m
 }
 
 // 6. Stage 5: Tilted 4-Point X-Cross Crown Star + Wide Anamorphic Bar + Halo Crown Ring
-export function buildCrownFlareAndHalo(sharedUniforms, starY, perfTier) {
+export function buildCrownFlareAndHalo(
+  sharedUniforms: SharedUniforms,
+  starY: number,
+  perfTier: PerfTier
+): CrownFlareAndHaloResult {
   const flareGeo = new THREE.PlaneGeometry(7.2, 3.0);
   const flareMat = new THREE.ShaderMaterial({
     uniforms: sharedUniforms,
@@ -859,7 +986,12 @@ export function buildCrownFlareAndHalo(sharedUniforms, starY, perfTier) {
 }
 
 // 7. Ambient Post-Intro Life: Drifting Firefly Bokeh Orbs + Night Sky Shooting Stars
-export function buildAtmosphereExtras(sharedUniforms, treeBaseY, treeHeight, perfTier) {
+export function buildAtmosphereExtras(
+  sharedUniforms: SharedUniforms,
+  treeBaseY: number,
+  treeHeight: number,
+  perfTier: PerfTier
+): AtmosphereExtrasResult {
   const fireflyCount = perfTier === 'mobile' ? 56 : (perfTier === 'mid' ? 84 : 112);
   const fPos = new Float32Array(fireflyCount * 3);
   const fPhase = new Float32Array(fireflyCount);
@@ -950,9 +1082,11 @@ export function buildAtmosphereExtras(sharedUniforms, treeBaseY, treeHeight, per
   const MAX_METEORS = 3;
   const mPos = new Float32Array(MAX_METEORS * 6);
   const mAlpha = new Float32Array(MAX_METEORS * 2);
+  const mPosAttr = new THREE.BufferAttribute(mPos, 3);
+  const mAlphaAttr = new THREE.BufferAttribute(mAlpha, 1);
   const mGeo = new THREE.BufferGeometry();
-  mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
-  mGeo.setAttribute('aAlpha', new THREE.BufferAttribute(mAlpha, 1));
+  mGeo.setAttribute('position', mPosAttr);
+  mGeo.setAttribute('aAlpha', mAlphaAttr);
 
   const mMat = new THREE.ShaderMaterial({
     uniforms: sharedUniforms,
@@ -982,13 +1116,13 @@ export function buildAtmosphereExtras(sharedUniforms, treeBaseY, treeHeight, per
   const meteorsLine = new THREE.LineSegments(mGeo, mMat);
   meteorsLine.frustumCulled = false;
 
-  const meteors = [
+  const meteors: MeteorSlot[] = [
     { active: false, age: 0, life: 0.9, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, nextSpawn: 3.8 },
     { active: false, age: 0, life: 0.85, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, nextSpawn: 6.4 },
     { active: false, age: 0, life: 0.95, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, nextSpawn: 9.2 }
   ];
 
-  function update(dt, elapsedSec, enabled) {
+  function update(dt: number, elapsedSec: number, enabled: boolean): void {
     let dirty = false;
     for (let i = 0; i < MAX_METEORS; i++) {
       const m = meteors[i];
@@ -1044,8 +1178,8 @@ export function buildAtmosphereExtras(sharedUniforms, treeBaseY, treeHeight, per
       dirty = true;
     }
     if (dirty) {
-      mGeo.attributes.position.needsUpdate = true;
-      mGeo.attributes.aAlpha.needsUpdate = true;
+      mPosAttr.needsUpdate = true;
+      mAlphaAttr.needsUpdate = true;
     }
   }
 
